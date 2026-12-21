@@ -2,12 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { formatDate } from "../utils/format";
 import { useAuth } from "../context/AuthContext";
-import axios from "axios";
-
-const API_HOST = typeof window !== "undefined" && window.location.hostname ? window.location.hostname : "127.0.0.1";
-const BASE = `http://${API_HOST}:8000`;
+import { getAuditLog } from "../api";
 
 const ACTION_LABELS = {
+  create_dossier: "Dossier créé",
+  delete_dossier: "Dossier supprimé",
   create_user: "Utilisateur créé",
   update_user: "Utilisateur modifié",
   delete_user: "Utilisateur supprimé",
@@ -30,7 +29,7 @@ export default function AuditPage({ user }) {
 
   useEffect(() => {
     if (!isAdmin || !token) return;
-    axios.get(`${BASE}/admin/audit?limit=200`, { headers: { Authorization: `Bearer ${token}` } })
+    getAuditLog(token)
       .then(res => setEvents(res.data || []))
       .catch(() => setError("Erreur lors du chargement du journal d'audit"))
       .finally(() => setLoading(false));

@@ -1,2 +1,41 @@
 @import "./styles/tokens.css";
 @import "./styles/components.css";
+
+/* Bandeau du mode demo */
+.demo-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 44;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 7px 8px 7px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg-1);
+  color: var(--ink-1);
+  box-shadow: var(--shadow-md);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.demo-bar__action,
+.demo-bar__close {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  border-radius: 999px;
+  color: var(--ink-1);
+  font-size: 12px;
+}
+.demo-bar__action { padding: 0 10px; background: var(--bg-inset); font-weight: 600; }
+.demo-bar__close { padding: 0 6px; }
+@media (max-width: 1100px) {
+  .demo-bar__detail { display: none; }
+}
+@media (max-width: 760px) {
+  .demo-bar { left: 12px; transform: none; bottom: 18px; }
+}

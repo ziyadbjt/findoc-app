@@ -94,7 +94,9 @@ export default function RelancesPage({ factures }) {
   const now = useMemo(() => new Date(), []);
 
   const overdueFactures = useMemo(() => {
+    // On relance les clients : les achats en retard sont des dettes, suivies dans Delais.
     return factures
+      .filter(f => f.type === "vente")
       .map(f => ({
         ...f,
         date_echeance: echeance(f)?.toISOString().slice(0, 10) ?? f.date_echeance,

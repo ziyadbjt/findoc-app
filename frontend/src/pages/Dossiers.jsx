@@ -4,6 +4,7 @@ import {
   Search, Plus, ArrowRight, LogOut, X, Building2, Hash, MapPin,
   Upload, FileText, CheckCircle, AlertCircle, Loader, FileImage, FileCode, Sun, Moon,
 } from "lucide-react";
+import DemoSamples from "../components/DemoSamples";
 import { useAuth } from "../context/AuthContext";
 import { getDossiers, createDossier as apiCreateDossier, extractSocieteFromDoc } from "../api";
 import { enrichDossier } from "../utils/format";
@@ -109,6 +110,7 @@ function ImportTab({ onExtracted }) {
             <Upload size={28} style={{ color: "var(--ink-3)", marginBottom: 10 }} />
             <div style={{ fontSize: 13, fontWeight: 500, marginBottom: 4 }}>Glissez un document ici</div>
             <div style={{ fontSize: 11.5, color: "var(--ink-2)" }}>ou cliquez pour sélectionner · PDF, JPG, PNG, XML</div>
+            <DemoSamples kind="societe" onFiles={([file]) => process(file)} style={{ margin: "14px auto 0" }} />
           </>
         )}
 

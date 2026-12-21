@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { TrendingUp, TrendingDown, AlertTriangle } from "lucide-react";
 import { formatMAD, formatDate } from "../utils/format";
+import { isPaid } from "../utils/loi6921";
 
 function buildForecast(factures, soldeInitial = 0, horizon = 90) {
   const now = new Date();
@@ -9,12 +10,13 @@ function buildForecast(factures, soldeInitial = 0, horizon = 90) {
 
   // Construire flux jour par jour
   const fluxMap = {};
-  (factures || []).forEach(f => {
+  (factures || []).filter(f => !isPaid(f)).forEach(f => {
     const date = f.date_echeance || f.date_facture;
     if (!date) return;
     const d = new Date(date);
-    if (d < now || d > end) return;
-    const key = d.toISOString().slice(0, 10);
+    if (d > end) return;
+    // Une echeance depassee mais impayee reste due : elle est comptee aujourd'hui.
+    const key = (d < now ? now : d).toISOString().slice(0, 10);
     fluxMap[key] = fluxMap[key] || { entrees: 0, sorties: 0, items: [] };
     const isVente = f.type === "vente" || (f.code_tiers || "").startsWith("CL");
     const montant = f.montant_ttc || 0;
@@ -80,8 +82,8 @@ export default function TresoPage({ factures, soldeInitialOverride }) {
 
   const allForecasts = { 30: forecast30, 60: forecast60, 90: forecast90 };
 
-  const totalEncaissements = useMemo(() => (factures || []).filter(f => f.type === "vente" || (f.code_tiers || "").startsWith("CL")).reduce((s, f) => s + (f.montant_ttc || 0), 0), [factures]);
-  const totalDecaissements = useMemo(() => (factures || []).filter(f => f.type !== "vente" && !(f.code_tiers || "").startsWith("CL")).filter(f => f.paiement !== "payee" && f.paiement !== "payée").reduce((s, f) => s + (f.montant_ttc || 0), 0), [factures]);
+  const totalEncaissements = useMemo(() => (factures || []).filter(f => (f.type === "vente" || (f.code_tiers || "").startsWith("CL")) && !isPaid(f)).reduce((s, f) => s + (f.montant_ttc || 0), 0), [factures]);
+  const totalDecaissements = useMemo(() => (factures || []).filter(f => f.type !== "vente" && !(f.code_tiers || "").startsWith("CL")).filter(f => !isPaid(f)).reduce((s, f) => s + (f.montant_ttc || 0), 0), [factures]);
 
   const solde90 = forecast90.length > 0 ? forecast90[forecast90.length - 1].solde : soldeInitial;
   const trend = solde90 > soldeInitial;

@@ -94,7 +94,7 @@ function detectAnomalies(factures) {
     const exercice = f.exercice_rattachement ? Number(f.exercice_rattachement) : dateYear;
     const traitement = f.traitement_comptable || "exercice_courant";
     if (!dateYear || !exercice) return;
-    if (exercice !== dateYear || traitement !== "exercice_courant" || f.validation_status === "a_verifier") {
+    if (exercice !== dateYear || traitement !== "exercice_courant") {
       anomalies.push({
         type: "rattachement_exercice",
         severity: exercice !== dateYear ? "high" : "medium",

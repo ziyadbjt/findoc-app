@@ -16,7 +16,7 @@ import {
 import Drawer from "../components/Drawer";
 import { sendChatMessage } from "../api";
 import { formatMAD, formatDate } from "../utils/format";
-import { amendeFacture, echeance, isOverdue, isPaid, overdueDays } from "../utils/loi6921";
+import { REGLE_AMENDE, amendeFacture, echeance, isOverdue, isPaid, overdueDays } from "../utils/loi6921";
 
 const DASHBOARD_WIDGETS = [
   { key: "hero", label: "Vue d'ensemble", desc: "Montants, retards et signaux du dossier." },
@@ -499,7 +499,7 @@ DONNÉES :
 - Ventes TTC : ${Math.round(totals.totalVentes)} MAD
 - TVA récupérable : ${Math.round(totals.totalTva)} MAD | Solde TVA : ${Math.round(totals.tvaSolde)} MAD
 - Retards : ${overdue.length} factures · ${Math.round(overdueTotal)} MAD
-- Pénalités Loi 69-21 (5,25%/an) : ${Math.round(penaltyTotal)} MAD
+- Amendes loi 69-21 (${REGLE_AMENDE}) : ${Math.round(penaltyTotal)} MAD
 - Balance âgée >90j : ${Math.round(aging["90+"] || 0)} MAD
 - Score santé : ${healthScore}/100
 - Top fournisseur : ${top1Name} = ${top1Pct}% des achats
@@ -693,13 +693,20 @@ export default function OverviewPage({ factures, dossier, dossierId, onNavigate,
     return prev > 0 ? Math.round(((curr - prev) / prev) * 100) : null;
   }, [factures, now]);
 
-  const activity = [
-    { icon: "sparkles", color: "accent", title: "Extraction automatique terminée", sub: "98% de confiance moyenne sur les derniers lots", time: "Il y a 2 min" },
-    { icon: "check", color: "pos", title: "Rapprochement bancaire validé", sub: "5 lignes confirmées côté banque et achats", time: "Il y a 1 h" },
-    { icon: "alert", color: "warn", title: "Retards à traiter", sub: `${overdue.length || 0} facture${overdue.length > 1 ? "s" : ""} à relancer`, time: "Ce matin" },
-    { icon: "mail", color: "info", title: "Relance niveau 2 préparée", sub: "Le brouillon email est prêt pour validation", time: "Hier" },
-    { icon: "upload", color: "", title: "Export SAGE prêt", sub: "Le journal des écritures est disponible en export", time: "Hier" },
-  ];
+  // Dernieres factures du dossier, de la plus recente a la plus ancienne.
+  const activity = [...factures]
+    .sort((a, b) => String(b.created_at || b.date_facture || "").localeCompare(String(a.created_at || a.date_facture || "")))
+    .slice(0, 5)
+    .map((f) => {
+      const [icon, color, title] = isPaid(f)
+        ? ["check", "pos", "Facture réglée"]
+        : isOverdue(f, now)
+          ? ["alert", "warn", "Échéance dépassée"]
+          : f.validation_status === "a_verifier"
+            ? ["sparkles", "accent", "Extraction à vérifier"]
+            : ["upload", "", f.type === "vente" ? "Vente enregistrée" : "Achat enregistré"];
+      return { icon, color, title, sub: `${f.fournisseur || "Tiers"} · ${formatMAD(f.montant_ttc || 0)} MAD`, time: formatDate(f.date_facture) };
+    });
 
   // Alertes intelligentes calculées dynamiquement
   const smartAlerts = useMemo(() => {
@@ -710,8 +717,8 @@ export default function OverviewPage({ factures, dossier, dossierId, onNavigate,
         type: "neg",
         icon: "alert",
         msg: `${overdue.length} facture${overdue.length > 1 ? "s" : ""} en retard — pénalité Loi 69-21 estimée : ${Math.round(penaltyTotal).toLocaleString("fr-FR")} MAD`,
-        action: "relances",
-        actionLabel: "Voir les relances",
+        action: "delai_paiement",
+        actionLabel: "Voir les délais",
       });
     }
     const aValider = factures.filter(f => f.statut === "a_valider" || f.statut === "à_valider");
@@ -910,7 +917,7 @@ export default function OverviewPage({ factures, dossier, dossierId, onNavigate,
               </div>
 
               <div style={{ borderTop: "1px solid var(--line-1)", paddingTop: 16, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
-                <DataPoint label="Exercice" value="2026" />
+                <DataPoint label="Exercice" value={dossier?.exercice_courant || new Date().getFullYear()} />
                 <DataPoint label="ICE" value={dossier?.ice || "--"} mono />
                 <DataPoint label="Forme" value={dossier?.forme_juridique || "SARL"} />
                 <DataPoint label="Ville" value={dossier?.ville || "Casablanca"} />

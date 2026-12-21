@@ -3,7 +3,7 @@ import {
   Home, FileText, GitMerge, Mail, Building2, Database, Settings,
   ChevronsUpDown, LogOut, ChevronLeft, ChevronRight, Search, Bell, Sun, Moon,
   Sparkles, AlertTriangle, Download, X, Plus, Send,
-  Receipt, ShieldCheck, MessageSquare, TrendingUp,
+  Receipt, ShieldCheck, MessageSquare, TrendingUp, RefreshCw,
 } from "lucide-react";
 import Drawer from "./Drawer";
 import Modal from "./Modal";
@@ -47,6 +47,7 @@ export function Sidebar({ route, setRoute, dossier, onSwitchDossier, counts, onL
     { key: "factures",       label: "Factures",     icon: <FileText size={16} />, badge: counts?.factures },
     { key: "delai_paiement", label: "Délais",       icon: <GitMerge size={16} />, badge: counts?.relances },
     { key: "relances",       label: "Relances",     icon: <Mail size={16} /> },
+    { key: "reconciliation", label: "Rapprochement", icon: <RefreshCw size={16} /> },
     { key: "tiers",          label: "Tiers",        icon: <Building2 size={16} /> },
     { key: "tva",            label: "TVA",          icon: <Receipt size={16} /> },
     { key: "treso",          label: "Trésorerie",   icon: <TrendingUp size={16} /> },
@@ -57,6 +58,7 @@ export function Sidebar({ route, setRoute, dossier, onSwitchDossier, counts, onL
     { key: "anomalies",  label: "Anomalies",  icon: <AlertTriangle size={16} /> },
     { key: "audit",      label: "Audit",      icon: <ShieldCheck size={16} /> },
     { key: "journal",    label: "Extraction", icon: <Database size={16} /> },
+    { key: "rapport_mensuel", label: "Rapport mensuel", icon: <FileText size={16} /> },
     { key: "parametres", label: "Paramètres", icon: <Settings size={16} /> },
   ];
 
@@ -321,6 +323,9 @@ export function NotificationsPanel({ open, onClose, notifications }) {
         </>
       )}
     >
+          {notifications.length === 0 && (
+            <div style={{ padding: "24px 0", fontSize: 12.5, color: "var(--ink-2)" }}>Rien à signaler sur ce dossier.</div>
+          )}
           {notifications.map((n) => (
             <div key={n.id} style={{ display: "grid", gridTemplateColumns: "30px 1fr", gap: 12, padding: "14px 0", borderBottom: "1px solid var(--line-1)" }}>
               <div style={{ width: 30, height: 30, borderRadius: 10, background: `var(--${colorFor(n.kind)}-bg)`, color: `var(--${colorFor(n.kind)}-ink)`, display: "grid", placeItems: "center" }}>

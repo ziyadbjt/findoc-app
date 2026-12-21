@@ -1,7 +1,9 @@
 import { useState, useMemo, useRef } from "react";
 import { GitMerge, Check, AlertTriangle, RefreshCw, X, ChevronRight, Upload, FileText } from "lucide-react";
 import { formatMAD, formatDate, formatDateShort } from "../utils/format";
-import { uploadBankStatement } from "../api";
+import { updateFacture, uploadBankStatement } from "../api";
+import DemoSamples from "../components/DemoSamples";
+import { useToast } from "../context/ToastContext";
 import { useAuth } from "../context/AuthContext";
 import { isPaid } from "../utils/loi6921";
 
@@ -17,8 +19,10 @@ function AmountDiff({ a, b }) {
   return <span style={{ color: "var(--warn-ink)", fontSize: 11 }}>Δ {formatMAD(diff).split(",")[0]}</span>;
 }
 
-export default function ReconciliationPage({ factures, dossierId }) {
+export default function ReconciliationPage({ factures, dossierId, onRefresh }) {
   const { token } = useAuth();
+  const toast = useToast();
+  const [confirming, setConfirming] = useState(false);
   const [bankLines, setBankLines] = useState([]);
   const [pairs, setPairs] = useState({});
   const [ignored, setIgnored] = useState({});
@@ -26,7 +30,6 @@ export default function ReconciliationPage({ factures, dossierId }) {
   const [filter, setFilter] = useState("all");
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState(null);
-  const [sourceAi, setSourceAi] = useState(null);
   const fileInputRef = useRef(null);
 
   const pendingFactures = useMemo(
@@ -85,7 +88,6 @@ export default function ReconciliationPage({ factures, dossierId }) {
         reference: l.reference || `REF${String(i + 1).padStart(3, "0")}`,
       }));
       setBankLines(lines);
-      setSourceAi(res.data.source_ai || null);
       // Auto-apply server suggestions
       const suggestions = {};
       lines.forEach(l => {
@@ -115,6 +117,26 @@ export default function ReconciliationPage({ factures, dossierId }) {
       else n[bankId] = true;
       return n;
     });
+  };
+
+  // Enregistre le paiement des factures rapprochees, puis retire les lignes traitees.
+  const confirmPairs = async () => {
+    setConfirming(true);
+    const done = [];
+    try {
+      for (const [lineId, factureId] of Object.entries(pairs)) {
+        await updateFacture(token, factureId, { paiement: "payee" });
+        done.push(lineId);
+      }
+      toast(`${done.length} facture(s) marquée(s) payée(s)`, "pos");
+    } catch {
+      toast(`Validation interrompue : ${done.length} facture(s) enregistrée(s)`, "neg");
+    } finally {
+      setBankLines((lines) => lines.filter((l) => !done.includes(String(l.id))));
+      setPairs((p) => Object.fromEntries(Object.entries(p).filter(([lineId]) => !done.includes(lineId))));
+      setConfirming(false);
+      if (done.length) onRefresh?.();
+    }
   };
 
   const paired = bankLines.filter(l => pairs[l.id]);
@@ -162,6 +184,7 @@ export default function ReconciliationPage({ factures, dossierId }) {
           >
             {uploading ? <><RefreshCw size={13} style={{ animation: "spin 1s linear infinite" }} /> Import en cours…</> : <><Upload size={13} /> Importer un relevé</>}
           </button>
+          <DemoSamples kind="releve" dossierId={dossierId} disabled={uploading} onFiles={([file]) => handleUpload(file)} style={{ margin: "10px auto 0" }} />
         </div>
       </div>
     );
@@ -173,7 +196,7 @@ export default function ReconciliationPage({ factures, dossierId }) {
         <div>
           <h1 className="page-title">Réconciliation bancaire</h1>
           <p className="page-subtitle">
-            {sourceAi === "google_document_ai" ? "Extrait par Google Document AI" : "Extrait par analyse texte"} · {bankLines.length} lignes
+            Extrait par analyse du texte · {bankLines.length} lignes
           </p>
         </div>
         <div className="page-actions">
@@ -181,6 +204,9 @@ export default function ReconciliationPage({ factures, dossierId }) {
             <Upload size={13} /> Nouveau relevé
           </button>
           <button className="btn btn-secondary" onClick={autoMatch}><RefreshCw size={13} /> Auto-match</button>
+          <button className="btn btn-primary" onClick={confirmPairs} disabled={!stats.matched || confirming}>
+            <Check size={13} /> {confirming ? "Validation..." : `Valider ${stats.matched} rapprochement${stats.matched > 1 ? "s" : ""}`}
+          </button>
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import { Download, Search, Upload, FileText, Sparkles, X, CheckCircle, AlertCirc
 import { formatMAD, formatDate } from "../utils/format";
 import { uploadFactures } from "../api";
 import ExportDialog from "../components/ExportDialog";
+import DemoSamples from "../components/DemoSamples";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useCorrection } from "../hooks/useCorrection";
@@ -87,6 +88,7 @@ function UploadZone({ dossierId, onDone }) {
           {uploading ? "Extraction en cours..." : "Déposer vos factures ici"}
         </div>
         <div style={{ fontSize: 12, color: "var(--ink-3)" }}>PDF, JPG, PNG · Cliquer pour parcourir</div>
+        <DemoSamples kind="factures" dossierId={dossierId} onFiles={process} disabled={uploading} style={{ margin: "14px auto 0" }} />
       </div>
 
       {results.length > 0 && (

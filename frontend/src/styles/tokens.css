@@ -165,6 +165,12 @@
   --line-strong: rgba(0, 55, 42, 0.24);
   --accent: #a08030;
   --accent-ink: #5a4400;
+  /* Encres lisibles sur fond clair (contraste AA) */
+  --mint-ink: #14523f;
+  --pos-ink: #14613f;
+  --warn-ink: #6b4e00;
+  --neg-ink: #9c2f1c;
+  --info-ink: #1f4e6b;
   --accent-bg: rgba(160, 128, 48, 0.12);
   --accent-line: rgba(160, 128, 48, 0.28);
   --shadow-xs: 0 1px 0 rgba(0, 55, 42, 0.06);

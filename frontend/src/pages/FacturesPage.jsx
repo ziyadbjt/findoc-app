@@ -5,6 +5,7 @@ import { uploadBankStatement, uploadFactures } from "../api";
 import Modal from "../components/Modal";
 import ExportDialog from "../components/ExportDialog";
 import FactureDetail from "../components/FactureDetail";
+import DemoSamples from "../components/DemoSamples";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { formatMAD, formatDate, formatDateShort } from "../utils/format";
@@ -53,6 +54,7 @@ function PaiementBadge({ paiement }) {
     "payée": { cls: "badge pos", label: "Payée" },
     en_attente: { cls: "badge", label: "En attente" },
     en_retard: { cls: "badge neg", label: "En retard" },
+    a_rapprocher: { cls: "badge", label: "À rapprocher" },
   };
   const { cls, label } = map[paiement] || { cls: "badge", label: paiement || "-" };
   return <span className={cls}>{label}</span>;
@@ -186,6 +188,11 @@ function BanqueTab({ factures, dossierId }) {
 
   const handleBankUpload = async (event) => {
     const file = event.target.files?.[0];
+    event.target.value = "";
+    await importBankFile(file);
+  };
+
+  const importBankFile = async (file) => {
     if (!file) return;
     setUploadingBank(true);
     try {
@@ -204,7 +211,6 @@ function BanqueTab({ factures, dossierId }) {
       toast("Erreur import relevé bancaire", "neg");
     } finally {
       setUploadingBank(false);
-      event.target.value = "";
     }
   };
 
@@ -274,7 +280,8 @@ function BanqueTab({ factures, dossierId }) {
       {bankLines.length === 0 && (
         <div className="card" style={{ padding: 28, marginBottom: 12, textAlign: "center" }}>
           <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Aucun relevé importé</div>
-          <div style={{ fontSize: 12.5, color: "var(--ink-2)" }}>Importez un PDF ou une image de relevé bancaire pour lancer l'extraction Google Document AI.</div>
+          <div style={{ fontSize: 12.5, color: "var(--ink-2)" }}>Importez un relevé bancaire (PDF, CSV ou TXT) pour proposer les rapprochements.</div>
+          <DemoSamples kind="releve" dossierId={dossierId} disabled={uploadingBank} onFiles={([file]) => importBankFile(file)} style={{ margin: "14px auto 0" }} />
         </div>
       )}
 
@@ -869,7 +876,7 @@ export default function FacturesPage({ factures, dossierId, onRefresh, ecritures
       {reviewFactures.length > 0 && (
         <div style={{
           background: "var(--warn-bg)", borderRadius: 10, padding: "12px 16px",
-          marginBottom: 14, display: "flex", alignItems: "center", gap: 12,
+          marginBottom: 14, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12,
           border: "1px solid color-mix(in srgb, var(--warn-ink) 25%, transparent)"
         }}>
           <Sparkles size={15} style={{ color: "var(--warn-ink)", flexShrink: 0 }} />
@@ -1237,6 +1244,9 @@ export default function FacturesPage({ factures, dossierId, onRefresh, ecritures
                   }}
                 />
               </div>
+              {uploadFiles.length === 0 && (
+                <DemoSamples kind="factures" dossierId={dossierId} onFiles={addUploadFiles} style={{ margin: "12px auto 0" }} />
+              )}
               {uploadFiles.length > 0 && (
                 <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 2 }}>
