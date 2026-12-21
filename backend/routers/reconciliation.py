@@ -14,7 +14,7 @@ from services.uploads import require_dossier, save_upload
 
 router = APIRouter(prefix="/reconciliation", tags=["Reconciliation bancaire"])
 
-UPLOAD_DIR = "uploads"
+UPLOAD_DIR = os.getenv("UPLOAD_DIR", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 DELAIS = {

@@ -18,7 +18,7 @@ from services.uploads import require_dossier, save_upload
 
 router = APIRouter(prefix="/factures", tags=["Factures"])
 
-UPLOAD_DIR = "uploads"
+UPLOAD_DIR = os.getenv("UPLOAD_DIR", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 

@@ -1,37 +1,38 @@
-# Backend Deploy
+# Déploiement
 
-## Railway
+Une seule API : FastAPI (`backend/`). Le frontend (`frontend/`) reste sur Vercel.
 
-Railway is the recommended backend host for this project. Keep Vercel for the frontend, and deploy `backend-node/` as a separate Railway service.
+## API sur Railway
 
-1. Push this repository to GitHub.
-2. In Railway, create a new project from the GitHub repo.
-3. Set the service root directory to `backend-node`.
-4. Railway will use `backend-node/railway.toml` and start the API with `npm start`.
-5. Add environment variables in Railway:
-   - `NODE_ENV=production`
-   - `ANTHROPIC_API_KEY=...` if the chat AI should call Claude
-6. After deploy, copy the Railway backend URL.
-7. In Vercel, add this frontend environment variable:
-   - `VITE_API_URL=https://your-backend.up.railway.app`
-8. Redeploy the Vercel frontend.
+1. Dans Railway, créez un service depuis le dépôt GitHub et mettez son **Root Directory** sur `backend`.
+   Railway lit `backend/railway.toml` et construit `backend/Dockerfile`.
+2. Ajoutez un **volume** monté sur `/data` : la base SQLite (`/data/findoc.db`) et les fichiers importés
+   (`/data/uploads`) y sont conservés entre deux déploiements.
+3. Variables d'environnement :
+   - `SECRET_KEY` : obligatoire, générez-la avec `python -c "import secrets; print(secrets.token_urlsafe(48))"`
+   - `ANTHROPIC_API_KEY` : pour la lecture des factures par Claude, le chat et le rapport mensuel
+   - `FRONTEND_ORIGINS` : l'URL du frontend, par exemple `https://findoc.vercel.app` (plusieurs URL séparées par des virgules)
+   - optionnel : `ANTHROPIC_MODEL` (défaut `claude-opus-5-5`), `TAUX_BAM` (défaut `2.25`), `MAX_UPLOAD_MB` (défaut `20`)
+4. Premier compte : sur une base vide, définissez `ADMIN_EMAIL` et `ADMIN_PASSWORD` ; l'API crée ce compte admin
+   au démarrage (seulement s'il n'existe encore aucun utilisateur). Les autres comptes se créent ensuite depuis
+   la page Admin. Pour partir de la base de démo à la place, copiez `backend/findoc.db` dans le volume (`/data/findoc.db`).
+5. Vérifiez : `GET https://votre-api.up.railway.app/health` renvoie `{"status": "ok"}`.
 
-Health check:
+La lecture de factures par RAG (apprentissage des corrections) demande PyTorch et alourdit l'image de plusieurs Go.
+Elle est désactivée par défaut ; pour l'activer, ajoutez la variable de build `WITH_RAG=true`.
 
-```text
-GET https://your-backend.up.railway.app/health
-```
+## Frontend sur Vercel
 
-Expected response:
+1. Variable d'environnement : `VITE_API_URL=https://votre-api.up.railway.app`
+2. Redéployez. Sans `VITE_API_URL`, le frontend affiche des données de démonstration.
+3. Optionnel : `VITE_DEMO_LOGIN=true` affiche les identifiants de démo sur la page de connexion,
+   `VITE_TAUX_BAM` aligne le taux BAM affiché sur celui de l'API.
 
-```json
-{ "status": "ok" }
-```
-
-Local backend:
+## Docker Compose (auto-hébergement)
 
 ```bash
-cd backend-node
-npm install
-npm start
+cp .env.example .env   # renseignez SECRET_KEY et ANTHROPIC_API_KEY
+docker compose up --build
 ```
+
+Frontend sur http://localhost, API sur http://localhost:8000.

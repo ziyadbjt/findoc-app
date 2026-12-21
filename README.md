@@ -27,12 +27,6 @@ Findoc turns supplier and client invoices into ready-to-post journal entries und
 │  frontend/           │                      │  SQLAlchemy · SQLite     │    (extraction, entries,
 │  Recharts, Router 7  │                      │  pdfplumber · openpyxl   │     chat, reports)
 └──────────────────────┘                      └──────────────────────────┘
-          │                                                │
-          │  fallback                                      ▼
-          │                                   ┌──────────────────────────┐
-          └─────────────────────────────────▶ │  Express  (backend-node/)│
-                                              │  same SQLite database    │
-                                              └──────────────────────────┘
 ```
 
 | Layer | Stack |
@@ -41,11 +35,11 @@ Findoc turns supplier and client invoices into ready-to-post journal entries und
 | API | Python FastAPI, SQLAlchemy, JWT (python-jose + bcrypt) |
 | AI | Anthropic Claude (Opus 5.5 by default, configurable via `ANTHROPIC_MODEL`), pdfplumber, ChromaDB for the RAG |
 | Data | SQLite |
-| Deploy | Vercel (frontend), Railway (Node API), Docker Compose for self-hosting |
+| Deploy | Vercel (frontend), Railway (FastAPI, Docker), Docker Compose for self-hosting. See [docs/deployment.md](docs/deployment.md) |
 
 ### Design choices
 
-- **Two backends.** The FastAPI service holds the AI and accounting logic. A lightweight Express service reads the same SQLite file, so the demo stays online on a free Railway instance even when the Python stack is not deployed.
+- **One backend.** All AI and accounting logic lives in the FastAPI service; the earlier Express fallback was removed so every fix and test applies to a single codebase.
 - **Mock data layer.** When the frontend runs without an API (`VITE_API_URL` unset, non-local host), it serves seeded demo data, so the Vercel preview always works.
 - **Works without an API key, but never guesses.** Without `ANTHROPIC_API_KEY`, invoices are read from the PDF text with deterministic rules (HT, TVA, TTC, dates, number). Every invoice read this way, and every invoice whose HT + TVA does not match the TTC, is marked *à vérifier*. A document with no readable amount creates no journal entry.
 - **Accounting rules live in code, not prompts.** Claude extracts and proposes entries. The PCM mapping, VAT, RAS and penalty maths are deterministic Python (`backend/services/export.py`, `backend/services/claude.py`).
@@ -67,8 +61,6 @@ cd frontend
 npm install
 npm run dev                     # http://localhost:5173
 ```
-
-The Node backend works without Python dependencies: `cd backend-node && npm install && npm start`.
 
 A demo database with one company (**ATLAS INDUSTRIES SA**: 16 invoices, 52 journal entries, 4 overdue invoices) ships in `backend/findoc.db`. To regenerate it, run `python backend/scripts/seed_demo.py`.
 
@@ -100,7 +92,6 @@ backend/
   routers/             auth, dossiers, factures, reconciliation, relances, chat, learning, admin
   services/            Claude extraction, entry generation, RAG, bank AI, XLSX export
   scripts/seed_demo.py demo data
-backend-node/          Express fallback API
 frontend/src/
   api/                 axios client and mock data
   pages/               Dossiers, Dashboard, Admin

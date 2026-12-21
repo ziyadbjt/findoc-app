@@ -98,3 +98,14 @@ def test_bank_statement_upload_too_large(client, admin_headers):
         headers=admin_headers,
     )
     assert res.status_code == 413
+
+
+def test_health_is_public(client):
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_chat_answer_without_ai_returns_local_answer(client, admin_headers):
+    res = client.post("/chat/answer", json={"dossier_id": 2, "message": "quelles factures sont en retard ?"}, headers=admin_headers)
+    assert res.status_code == 200
+    assert res.json()["ok"] is True
+    assert res.json()["answer"]
