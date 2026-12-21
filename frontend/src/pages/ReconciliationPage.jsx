@@ -3,6 +3,7 @@ import { GitMerge, Check, AlertTriangle, RefreshCw, X, ChevronRight, Upload, Fil
 import { formatMAD, formatDate, formatDateShort } from "../utils/format";
 import { uploadBankStatement } from "../api";
 import { useAuth } from "../context/AuthContext";
+import { isPaid } from "../utils/loi6921";
 
 const STATUS_COLORS = {
   rapproché:     { bg: "var(--pos-bg)",    ink: "var(--pos-ink)" },
@@ -29,11 +30,11 @@ export default function ReconciliationPage({ factures, dossierId }) {
   const fileInputRef = useRef(null);
 
   const pendingFactures = useMemo(
-    () => factures.filter(f => f.paiement !== "payée" && f.statut === "traité"),
+    () => factures.filter(f => !isPaid(f) && (f.statut === "traite" || f.statut === "traité")),
     [factures]
   );
 
-  const matchedBankIds = new Set(Object.keys(pairs));
+  const matchedBankIds = useMemo(() => new Set(Object.keys(pairs)), [pairs]);
   const matchedFactureIds = new Set(Object.values(pairs));
 
   const stats = useMemo(() => {
@@ -91,7 +92,7 @@ export default function ReconciliationPage({ factures, dossierId }) {
         if (l.matched_to) suggestions[l.id] = String(l.matched_to);
       });
       setPairs(suggestions);
-    } catch (err) {
+    } catch {
       setUploadError("Erreur lors de l'import du relevé. Vérifiez le format du fichier.");
     } finally {
       setUploading(false);

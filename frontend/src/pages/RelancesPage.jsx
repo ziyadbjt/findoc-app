@@ -16,7 +16,6 @@ const LEVELS = [
 const TONES = ["courtois", "ferme", "formel"];
 
 function RelanceRow({ f, overdueDays, penalty, selected, onSelect }) {
-  const levelColor = overdueDays > 90 ? "var(--neg-ink)" : overdueDays > 30 ? "var(--warn-ink)" : "var(--accent-ink)";
   return (
     <div
       style={{
@@ -89,10 +88,10 @@ Cabinet Chami · Expert-Comptable
 `;
 }
 
-export default function RelancesPage({ factures, dossierId }) {
+export default function RelancesPage({ factures }) {
   const { token } = useAuth();
   const toast = useToast();
-  const now = new Date();
+  const now = useMemo(() => new Date(), []);
 
   const overdueFactures = useMemo(() => {
     return factures
@@ -103,7 +102,7 @@ export default function RelancesPage({ factures, dossierId }) {
       }))
       .filter(f => f.overdueDays > 0)
       .sort((a, b) => b.overdueDays - a.overdueDays);
-  }, [factures]);
+  }, [factures, now]);
 
   const [selected, setSelected] = useState(new Set());
   const [level, setLevel] = useState(1);

@@ -1,9 +1,3 @@
-const today = new Date()
-const d = (offsetDays) => {
-  const dt = new Date(today)
-  dt.setDate(dt.getDate() + offsetDays)
-  return dt.toISOString().slice(0, 10)
-}
 
 export const MOCK_USER = {
   id: 1,

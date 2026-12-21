@@ -80,6 +80,8 @@ export function AuthProvider({ children }) {
       }
     }
     bootstrap()
+    // Amorcage unique au montage : les fonctions de session ne changent pas de comportement.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const login = async (identifier, password) => {

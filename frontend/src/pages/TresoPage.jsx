@@ -70,13 +70,13 @@ const HORIZONS = [
   { key: 90,  label: "90 jours" },
 ];
 
-export default function TresoPage({ factures, dossier, soldeInitialOverride }) {
+export default function TresoPage({ factures, soldeInitialOverride }) {
   // soldeInitialOverride peut être alimenté par le dernier relevé bancaire importé
   const soldeInitial = soldeInitialOverride != null ? soldeInitialOverride : 0;
 
-  const forecast30  = useMemo(() => buildForecast(factures, soldeInitial, 30),  [factures]);
-  const forecast60  = useMemo(() => buildForecast(factures, soldeInitial, 60),  [factures]);
-  const forecast90  = useMemo(() => buildForecast(factures, soldeInitial, 90),  [factures]);
+  const forecast30  = useMemo(() => buildForecast(factures, soldeInitial, 30),  [factures, soldeInitial]);
+  const forecast60  = useMemo(() => buildForecast(factures, soldeInitial, 60),  [factures, soldeInitial]);
+  const forecast90  = useMemo(() => buildForecast(factures, soldeInitial, 90),  [factures, soldeInitial]);
 
   const allForecasts = { 30: forecast30, 60: forecast60, 90: forecast90 };
 
