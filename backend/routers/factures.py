@@ -74,7 +74,7 @@ class FactureUpdate(BaseModel):
     summary="Uploader et analyser des factures",
     description="Importe un ou plusieurs PDF/images, lance l'extraction IA, puis genere les ecritures.",
 )
-async def upload_factures(
+def upload_factures(
     dossier_id: int,
     request: Request,
     files: list[UploadFile] = File(..., description="Liste de fichiers PDF, PNG, JPG ou JPEG"),
@@ -132,7 +132,12 @@ async def upload_factures(
         db.commit()
         db.refresh(facture)
 
-        ecritures = generer_ecritures({**extracted, "type": facture.type, "compte_pcm": facture.compte_pcm})
+        # Pas d'ecritures tant qu'aucun montant n'a ete lu : la facture reste a completer.
+        ecritures = (
+            generer_ecritures({**extracted, "type": facture.type, "compte_pcm": facture.compte_pcm})
+            if (facture.montant_ttc or 0) > 0
+            else []
+        )
         for row in ecritures:
             db.add(
                 Ecriture(

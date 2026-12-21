@@ -7,28 +7,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from anthropic import Anthropic
 from dotenv import load_dotenv
+
+from services import llm
 
 
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(_BACKEND_DIR / ".env")
 load_dotenv(_BACKEND_DIR.parent / ".env")
 logger = logging.getLogger(__name__)
-_client: Anthropic | None = None
-CLAUDE_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514")
-
-
-def _get_client() -> Anthropic:
-    global _client
-    if _client is None:
-        api_key = os.getenv("ANTHROPIC_API_KEY")
-        if not api_key:
-            raise ValueError("ANTHROPIC_API_KEY manquante")
-        _client = Anthropic(api_key=api_key)
-    return _client
-
-
 def _classify_tiers(fournisseur: str, texte_source: str = "") -> str:
     haystack = f"{fournisseur} {texte_source}".upper()
     if any(token in haystack for token in ["CLIENT", "VENTE", "SALES", "CUSTOMER"]):
@@ -191,12 +178,7 @@ Donnees OCR:
 """.strip()
 
     try:
-        message = _get_client().messages.create(
-            model=CLAUDE_MODEL,
-            max_tokens=256,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        parsed = json.loads(message.content[0].text.strip())
+        parsed = llm.ask_json(prompt)
         parsed_compte = str(parsed.get("compte_pcm") or "")
         if pcm_options and parsed_compte not in {row["compte"] for row in pcm_options}:
             parsed_compte = base_response["compte_pcm"]
@@ -319,16 +301,7 @@ Donnees:
 """.strip()
 
     try:
-        message = _get_client().messages.create(
-            model=CLAUDE_MODEL,
-            max_tokens=320,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        raw = message.content[0].text.strip()
-        if raw.startswith("```"):
-            raw = re.sub(r"^```[a-z]*\n?", "", raw)
-            raw = re.sub(r"\n?```$", "", raw)
-        parsed = json.loads(raw)
+        parsed = llm.ask_json(prompt)
         exercice = int(parsed.get("exercice_rattachement") or fallback["exercice_rattachement"])
         if exercice < 2000 or exercice > datetime.utcnow().year + 5:
             exercice = fallback["exercice_rattachement"]
@@ -545,13 +518,7 @@ Sois concis, opérationnel, et mets en gras les chiffres importants. N'utilise a
         return
 
     try:
-        with _get_client().messages.stream(
-            model=CLAUDE_MODEL,
-            max_tokens=2048,
-            messages=[{"role": "user", "content": prompt}],
-        ) as stream:
-            for text in stream.text_stream:
-                yield text
+        yield from llm.stream_text([{"role": "user", "content": prompt}], effort="medium")
     except Exception:
         logger.exception("Claude monthly report failed")
         yield f"Erreur lors de la génération du rapport. Veuillez réessayer."
@@ -606,14 +573,7 @@ def stream_chat_response(message: str, history: list[dict[str, str]], context: d
     messages.append({"role": "user", "content": message})
 
     try:
-        with _get_client().messages.stream(
-            model=CLAUDE_MODEL,
-            max_tokens=1024,
-            system=system_prompt,
-            messages=messages,
-        ) as stream:
-            for text in stream.text_stream:
-                yield text
+        yield from llm.stream_text(messages, system=system_prompt, kind="chat", effort="low")
     except Exception:
         logger.exception("Claude chat failed; using local fallback")
         answer = _fallback_chat_answer(message, context)

@@ -90,7 +90,7 @@ def reconcilier(
     summary="Uploader un releve bancaire et proposer des correspondances",
     description="Analyse un releve bancaire puis suggere des rapprochements avec les factures existantes.",
 )
-async def upload_releve_bancaire(
+def upload_releve_bancaire(
     dossier_id: int,
     file: UploadFile = File(..., description="Releve bancaire PDF, image ou fichier texte"),
     db: Session = Depends(get_db),

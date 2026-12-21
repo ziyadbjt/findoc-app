@@ -8,9 +8,9 @@ import re
 from datetime import datetime, timedelta
 from typing import Any
 
-import anthropic
 import pdfplumber
 
+from services import llm
 from services.claude import enrich_facture_metier
 
 logger = logging.getLogger(__name__)
@@ -67,14 +67,6 @@ def _extract_text_from_pdf(file_bytes: bytes) -> str:
         return ""
 
 
-def _parse_claude_json(raw: str) -> dict[str, Any]:
-    cleaned = raw.strip()
-    if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```[a-z]*\n?", "", cleaned)
-        cleaned = re.sub(r"\n?```$", "", cleaned)
-    return json.loads(cleaned)
-
-
 def _invoice_prompt(filename: str, text: str = "") -> str:
     text_hint = f"\nTexte OCR/PDF disponible:\n{text[:6000]}\n" if text else ""
     return f"""Tu es un expert-comptable marocain et tu lis directement une facture.
@@ -114,14 +106,12 @@ JSON:"""
 
 
 def _extract_with_claude_vision(file_bytes: bytes, filename: str, mime_type: str, text_hint: str = "") -> dict[str, Any] | None:
-    api_key = os.getenv("ANTHROPIC_API_KEY")
-    if not api_key:
+    if not llm.is_configured():
         return None
     if len(file_bytes) > 30 * 1024 * 1024:
         return None
 
     try:
-        client = anthropic.Anthropic(api_key=api_key)
         document_base64 = base64.standard_b64encode(file_bytes).decode("utf-8")
         if mime_type == "application/pdf":
             media_block = {
@@ -144,20 +134,12 @@ def _extract_with_claude_vision(file_bytes: bytes, filename: str, mime_type: str
         else:
             return None
 
-        message = client.messages.create(
-            model=os.getenv("ANTHROPIC_VISION_MODEL") or os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514"),
-            max_tokens=1600,
-            messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        media_block,
-                        {"type": "text", "text": _invoice_prompt(filename, text_hint)},
-                    ],
-                }
-            ],
+        data = llm.ask_json(
+            [media_block, {"type": "text", "text": _invoice_prompt(filename, text_hint)}],
+            kind="vision",
+            max_tokens=16000,
+            effort="medium",
         )
-        data = _parse_claude_json(message.content[0].text)
         return {
             "fournisseur": data.get("fournisseur") or "",
             "num_facture": data.get("num_facture") or "",
@@ -182,45 +164,123 @@ def _extract_with_claude_vision(file_bytes: bytes, filename: str, mime_type: str
         return None
 
 
-def _fallback_extract_facture(filename: str, file_bytes: bytes) -> dict[str, Any]:
-    text = ""
-    try:
-        text = file_bytes.decode("utf-8", errors="ignore")
-    except Exception:
-        text = ""
+_NUMBER_RE = re.compile(r"\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?")
+_DATE_RE = re.compile(r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b|\b(\d{4})-(\d{2})-(\d{2})\b")
+_TTC_RE = re.compile(r"t\.?\s?t\.?\s?c\b|net\s+[aà]\s+payer|total\s+[aà]\s+payer|montant\s+total|total\s+g[eé]n[eé]ral", re.I)
+_HT_RE = re.compile(r"\bh\.?\s?t\b|hors\s+tax", re.I)
+_TVA_RE = re.compile(r"\bt\.?\s?v\.?\s?a\b|\btaxe\b", re.I)
+_NUM_FACTURE_RE = re.compile(
+    r"(?:facture|invoice)\s*(?:n\s*[°o]|n\b|num[eé]ro|no\.?|#)?\s*[:.]?\s*([A-Z0-9][A-Z0-9/\-_.]{2,})", re.I
+)
+_ECHEANCE_RE = re.compile(r"[eé]ch[eé]ance|due\s+date|payable\s+(?:avant|le)", re.I)
 
-    amount_candidates = re.findall(r"(\d[\d\s.,]{2,})", text)
-    numeric_values = []
-    for candidate in amount_candidates:
-        digits_only = re.sub(r"\D", "", candidate)
-        if len(digits_only) < 2 or len(digits_only) > 10:
-            continue
-        value = _to_float(candidate)
-        if value is None or value <= 0 or value > 100_000_000:
-            continue
-        numeric_values.append(value)
-    montant_ttc = max(numeric_values) if numeric_values else 0.0
-    montant_ht = round(montant_ttc / 1.2, 2) if montant_ttc else 0.0
-    tva = round(montant_ttc - montant_ht, 2) if montant_ttc else 0.0
-    today = datetime.utcnow().date()
+
+def _line_amount(line: str) -> float | None:
+    """Dernier montant d'une ligne ("TVA 20% : 2 000,00" donne 2000.0)."""
+    candidates = [m.group(0) for m in _NUMBER_RE.finditer(line)]
+    candidates = [c for c in candidates if not re.fullmatch(r"\d{1,2}", c.strip()) or len(candidates) == 1]
+    if not candidates:
+        return None
+    return _to_float(candidates[-1])
+
+
+def _line_date(line: str) -> str | None:
+    match = _DATE_RE.search(line)
+    if not match:
+        return None
+    if match.group(1):
+        day, month, year = match.group(1), match.group(2), match.group(3)
+    else:
+        year, month, day = match.group(4), match.group(5), match.group(6)
+    try:
+        return datetime(int(year), int(month), int(day)).date().isoformat()
+    except ValueError:
+        return None
+
+
+def parse_invoice_text(text: str) -> dict[str, Any]:
+    """Extraction par regles depuis le texte d'une facture (sans IA)."""
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    ht = tva = ttc = None
+    date_facture = date_echeance = num_facture = None
+    for line in lines:
+        if ttc is None and _TTC_RE.search(line):
+            ttc = _line_amount(line)
+        elif ht is None and _HT_RE.search(line):
+            ht = _line_amount(line)
+        elif tva is None and _TVA_RE.search(line) and not re.search(r"\bICE\b|identifiant", line, re.I):
+            tva = _line_amount(line)
+
+        if date_echeance is None and _ECHEANCE_RE.search(line):
+            date_echeance = _line_date(line)
+        elif date_facture is None:
+            date_facture = _line_date(line)
+
+        if num_facture is None:
+            match = _NUM_FACTURE_RE.search(line)
+            if match and re.search(r"\d", match.group(1)):
+                num_facture = match.group(1).rstrip(".")
+
+    if ht is not None and ttc is not None and tva is None:
+        tva = round(ttc - ht, 2)
+    elif ttc is not None and tva is not None and ht is None:
+        ht = round(ttc - tva, 2)
+    elif ht is not None and tva is not None and ttc is None:
+        ttc = round(ht + tva, 2)
+
+    fournisseur = ""
+    for line in lines[:8]:
+        if re.search(r"[A-Za-z]{3}", line) and not re.match(r"(facture|invoice|date|client)\b", line, re.I):
+            fournisseur = line[:120]
+            break
+
+    coherent = None not in (ht, tva, ttc) and ttc > 0 and abs(ht + tva - ttc) <= 1.0
     return {
-        "fournisseur": os.path.splitext(filename)[0].replace("_", " ").upper(),
-        "num_facture": os.path.splitext(filename)[0],
-        "date_facture": today.isoformat(),
-        "date_echeance": (today + timedelta(days=60)).isoformat(),
-        "montant_ht": montant_ht,
+        "fournisseur": fournisseur,
+        "num_facture": num_facture,
+        "date_facture": date_facture,
+        "date_echeance": date_echeance,
+        "montant_ht": ht,
         "tva": tva,
-        "montant_ttc": montant_ttc,
+        "montant_ttc": ttc,
+        "montants_coherents": coherent,
+    }
+
+
+def _fallback_extract_facture(filename: str, text: str) -> dict[str, Any]:
+    parsed = parse_invoice_text(text)
+    coherent = parsed.pop("montants_coherents")
+    found = parsed["montant_ttc"] is not None
+    if coherent:
+        confiance, risque = 0.6, "moyen"
+        commentaire = "Extraction sans IA (lecture du texte du PDF) : montants coherents, a verifier."
+    elif found:
+        confiance, risque = 0.35, "eleve"
+        commentaire = "Extraction sans IA : montants partiels ou incoherents, saisie a verifier."
+    else:
+        confiance, risque = 0.0, "eleve"
+        commentaire = "Aucun montant lisible sans IA (document scanne ou image ?) : saisie manuelle requise."
+    return {
+        **parsed,
+        "fournisseur": parsed["fournisseur"] or os.path.splitext(filename)[0].replace("_", " ").upper(),
+        "montant_ht": parsed["montant_ht"] or 0.0,
+        "tva": parsed["tva"] or 0.0,
+        "montant_ttc": parsed["montant_ttc"] or 0.0,
         "line_items": [],
-        "confiance_ocr": 0.35,
-        "texte_source": text[:6000],
+        "confiance_ocr": confiance,
+        "niveau_risque": risque,
+        "traitement_comptable": "a_verifier" if not coherent else None,
+        "commentaire_analyse": commentaire,
+        "texte_source": (text or "")[:6000],
     }
 
 
 def _ensure_totals(data: dict[str, Any]) -> dict[str, Any]:
-    montant_ht = _to_float(data.get("montant_ht")) or 0.0
+    montant_ht = _to_float(data.get("montant_ht"))
     tva = _to_float(data.get("tva"))
     montant_ttc = _to_float(data.get("montant_ttc"))
+    if montant_ht is None:
+        montant_ht = round(montant_ttc - tva, 2) if montant_ttc is not None and tva is not None else 0.0
 
     if tva is None and montant_ttc is not None:
         tva = round(montant_ttc - montant_ht, 2)
@@ -246,7 +306,7 @@ def extract_facture(filepath: str, filename: str, dossier_id: int | None = None)
     if invoice_data:
         provider = "claude_vision"
     else:
-        invoice_data = _fallback_extract_facture(filename, file_bytes)
+        invoice_data = _fallback_extract_facture(filename, text)
         provider = "fallback"
 
     invoice_data = _ensure_totals(invoice_data)
@@ -268,8 +328,15 @@ def extract_facture(filepath: str, filename: str, dossier_id: int | None = None)
         response["date_echeance"] = (
             datetime.strptime(response["date_facture"], "%Y-%m-%d").date() + timedelta(days=60)
         ).isoformat()
+    ht, tva, ttc = response["montant_ht"], response["tva"], response["montant_ttc"]
+    if ttc <= 0 or abs(ht + tva - ttc) > 1.0:
+        response["niveau_risque"] = "eleve"
+        response["commentaire_analyse"] = (
+            f"{response.get('commentaire_analyse') or ''} Montants incoherents (HT + TVA different du TTC) ou absents."
+        ).strip()
+    # La confiance globale ne depasse jamais celle de la lecture du document.
     response["confidence"] = round(
-        max(float(response.get("confiance_ocr", 0.0)), float(response.get("confiance_metier", 0.0))), 3
+        min(float(response.get("confiance_ocr", 0.0)), float(response.get("confiance_metier", 1.0))), 3
     )
     response["ocr_payload"] = json.dumps(
         {
