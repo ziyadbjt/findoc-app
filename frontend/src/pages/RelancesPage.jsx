@@ -1,13 +1,11 @@
 import { useState, useMemo } from "react";
 import { Send, Mail, AlertTriangle, Clock, Check, Download, Copy, X } from "lucide-react";
-import { formatMAD, formatDate, daysBetween } from "../utils/format";
+import { formatMAD, formatDate } from "../utils/format";
+import { amende as calcPenalty, overdueDays, echeance, REGLE_AMENDE } from "../utils/loi6921";
 import { sendRelance } from "../api";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 
-const BAM_RATE = 0.0225;
-const PENALTY_RATE = BAM_RATE + 0.03;
-const LEGAL_DELAY = 60;
 
 const LEVELS = [
   { key: 1, label: "Niveau 1", desc: "Rappel courtois", color: "var(--accent-ink)" },
@@ -16,10 +14,6 @@ const LEVELS = [
 ];
 
 const TONES = ["courtois", "ferme", "formel"];
-
-function calcPenalty(montant, overdueDays) {
-  return (montant * PENALTY_RATE * Math.max(0, overdueDays - LEGAL_DELAY)) / 365;
-}
 
 function RelanceRow({ f, overdueDays, penalty, selected, onSelect }) {
   const levelColor = overdueDays > 90 ? "var(--neg-ink)" : overdueDays > 30 ? "var(--warn-ink)" : "var(--accent-ink)";
@@ -62,8 +56,7 @@ function RelanceRow({ f, overdueDays, penalty, selected, onSelect }) {
 function generateEmail(factures, level, tone, now) {
   const total = factures.reduce((s, f) => s + (f.montant_ttc || 0), 0);
   const penalties = factures.reduce((s, f) => {
-    const days = daysBetween(f.date_echeance, now.toISOString());
-    return s + calcPenalty(f.montant_ttc || 0, days);
+    return s + calcPenalty(f.montant_ttc || 0, overdueDays(f, now));
   }, 0);
 
   const openings = {
@@ -87,7 +80,7 @@ ${openings[tone]} le(s) facture(s) suivante(s) demeurant impayée(s) :
 
 ${refs}
 
-Montant total dû : ${formatMAD(total).split(",")[0]} MAD TTC${penalties > 0.5 ? `\nPénalités de retard (taux BAM ${(BAM_RATE * 100).toFixed(2)}% + 3%) : ${formatMAD(penalties).split(",")[0]} MAD` : ""}
+Montant total dû : ${formatMAD(total).split(",")[0]} MAD TTC${penalties > 0.5 ? `\nAmende loi 69-21 (${REGLE_AMENDE}) : ${formatMAD(penalties).split(",")[0]} MAD` : ""}
 
 ${closings[tone]}
 
@@ -103,10 +96,10 @@ export default function RelancesPage({ factures, dossierId }) {
 
   const overdueFactures = useMemo(() => {
     return factures
-      .filter(f => f.paiement !== "payée" && f.date_echeance)
       .map(f => ({
         ...f,
-        overdueDays: Math.max(0, Math.floor((now - new Date(f.date_echeance)) / 86400000)),
+        date_echeance: echeance(f)?.toISOString().slice(0, 10) ?? f.date_echeance,
+        overdueDays: overdueDays(f, now),
       }))
       .filter(f => f.overdueDays > 0)
       .sort((a, b) => b.overdueDays - a.overdueDays);
@@ -327,7 +320,7 @@ export default function RelancesPage({ factures, dossierId }) {
               {totalPenalties > 1 && (
                 <div style={{ padding: "8px 12px", background: "var(--warn-bg)", borderRadius: 8, fontSize: 12, color: "var(--warn-ink)", marginBottom: 12, display: "flex", gap: 8, alignItems: "center" }}>
                   <Clock size={13} />
-                  Pénalités calculées au taux BAM {(BAM_RATE * 100).toFixed(2)}% + 3% = {((BAM_RATE + 0.03) * 100).toFixed(2)}%/an
+                  Amende loi 69-21 : {REGLE_AMENDE}
                 </div>
               )}
             </div>

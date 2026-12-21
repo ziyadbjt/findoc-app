@@ -9,7 +9,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 
-from services import llm
+from services import llm, loi6921
 
 
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -343,7 +343,7 @@ def _fallback_chat_answer(message: str, context: dict[str, Any]) -> str:
     lowered = message.lower()
 
     if "retard" in lowered:
-        retards = [f for f in factures if f.get("paiement") == "en_retard"]
+        retards = [f for f in factures if loi6921.est_en_retard(f)]
         if not retards:
             return "Aucune facture en retard n'a ete detectee dans ce dossier."
         lines = ["Factures en retard :"]
@@ -383,7 +383,7 @@ def _handle_slash_command(message: str, context: dict[str, Any]) -> str | None:
     if stripped.startswith("/relance"):
         parts = stripped.split(maxsplit=1)
         query = parts[1].strip().upper() if len(parts) > 1 else ""
-        matches = [f for f in factures if f.get("paiement") == "en_retard" and (not query or query in (f.get("fournisseur") or "").upper())]
+        matches = [f for f in factures if loi6921.est_en_retard(f) and (not query or query in (f.get("fournisseur") or "").upper())]
         if not matches:
             target = query or "tous les fournisseurs"
             return f"Aucune facture en retard trouvée pour {target}."
@@ -408,7 +408,7 @@ def _handle_slash_command(message: str, context: dict[str, Any]) -> str | None:
         )
 
     if stripped.startswith("/anomalies"):
-        retards = [f for f in factures if f.get("paiement") == "en_retard"]
+        retards = [f for f in factures if loi6921.est_en_retard(f)]
         penalites = float(stats.get("penalites_totales") or 0)
         total = len(factures)
         return (
@@ -437,14 +437,10 @@ def generate_monthly_report(
     mois: int,
     annee: int,
 ) -> Iterable[str]:
-    BAM_RATE = 0.0225
-    PENALTY_RATE = BAM_RATE + 0.03
-    LEGAL_DELAY = 60
-    today = datetime.utcnow().date()
 
     achats = [f for f in factures if (getattr(f, "type", None) or "achat") != "vente"]
     ventes = [f for f in factures if (getattr(f, "type", None) or "") == "vente"]
-    retards = [f for f in factures if (getattr(f, "paiement", None) or "") == "en_retard"]
+    retards = [f for f in factures if loi6921.est_en_retard(f)]
 
     ca_ttc = sum(float(getattr(f, "montant_ttc", 0) or 0) for f in ventes)
     achats_ttc = sum(float(getattr(f, "montant_ttc", 0) or 0) for f in achats)
@@ -452,15 +448,7 @@ def generate_monthly_report(
     tva_deductible = sum(float(getattr(f, "tva", 0) or 0) for f in achats)
     solde_tva = round(tva_collectee - tva_deductible, 2)
 
-    penalites = 0.0
-    for f in retards:
-        try:
-            echeance = datetime.strptime(str(getattr(f, "date_echeance", "") or ""), "%Y-%m-%d").date()
-            overdue_days = max(0, (today - echeance).days)
-            montant = float(getattr(f, "montant_ttc", 0) or 0)
-            penalites += montant * PENALTY_RATE * max(0, overdue_days - LEGAL_DELAY) / 365
-        except Exception:
-            pass
+    penalites = round(sum(loi6921.situation(f)["amende"] for f in retards), 2)
 
     low_conf = [f for f in factures if float(getattr(f, "confidence", 1) or 1) < 0.8]
 

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from services.export import calculer_penalite, calculer_retard
+from services import loi6921
 
 
 def build_chat_context(db, dossier_id: int) -> dict:
@@ -13,12 +13,9 @@ def build_chat_context(db, dossier_id: int) -> dict:
 
     achats = [facture for facture in factures if (facture.type or "achat") == "achat"]
     ventes = [facture for facture in factures if facture.type == "vente"]
-    retards = [facture for facture in factures if facture.paiement == "en_retard"]
-
-    penalties = 0.0
-    for facture in retards:
-        info = calculer_retard(facture.date_facture, 60, facture.date_echeance)
-        penalties += calculer_penalite(facture.montant_ttc or 0, info["retard_jours"], 2.25)
+    situations = {facture.id: loi6921.situation(facture) for facture in factures}
+    retards = [facture for facture in factures if situations[facture.id]["en_retard"]]
+    penalties = round(sum(situations[facture.id]["amende"] for facture in retards), 2)
 
     dossier_payload = dossier.__dict__.copy() if dossier else {}
     dossier_payload.pop("_sa_instance_state", None)

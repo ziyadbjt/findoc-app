@@ -1,23 +1,14 @@
 import { useState, useMemo, useRef } from "react";
 import { Upload, Plus, Check, AlertTriangle, Clock, X, FileText } from "lucide-react";
-import { formatMAD, formatDate, daysBetween } from "../utils/format";
-
-const BAM_RATE   = 0.0225;
-const PENALTY_RATE = BAM_RATE + 0.03;
-const LEGAL_DELAY  = 60;
-
-function calcPenalty(montant, overdueDays) {
-  return (montant * PENALTY_RATE * Math.max(0, overdueDays - LEGAL_DELAY)) / 365;
-}
+import { formatMAD, formatDate } from "../utils/format";
+import { amende as calcPenalty, overdueDays, echeance, REGLE_AMENDE, DELAI_LEGAL_JOURS } from "../utils/loi6921";
 
 // ─── Retards tab ──────────────────────────────────────────────────────────
 
 function RetardsTab({ factures }) {
-  const now = new Date();
   const overdue = useMemo(() =>
     factures
-      .filter(f => f.paiement !== "payée" && f.date_echeance)
-      .map(f => ({ ...f, overdueDays: Math.max(0, Math.floor((now - new Date(f.date_echeance)) / 86400000)) }))
+      .map(f => ({ ...f, date_echeance: echeance(f)?.toISOString().slice(0, 10) ?? f.date_echeance, overdueDays: overdueDays(f) }))
       .filter(f => f.overdueDays > 0)
       .sort((a, b) => b.overdueDays - a.overdueDays),
     [factures]
@@ -55,7 +46,7 @@ function RetardsTab({ factures }) {
       {totalPenalties > 1 && (
         <div style={{ padding:"9px 14px", background:"var(--warn-bg)", borderRadius:9, fontSize:12, color:"var(--warn-ink)", marginBottom:12, display:"flex", gap:8, alignItems:"center" }}>
           <Clock size={13} />
-          Pénalités calculées au taux BAM {(BAM_RATE*100).toFixed(2)}% + 3% = {((PENALTY_RATE)*100).toFixed(2)}%/an · délai légal {LEGAL_DELAY}j
+          Amende loi 69-21 : {REGLE_AMENDE} · délai légal {DELAI_LEGAL_JOURS}j
         </div>
       )}
 

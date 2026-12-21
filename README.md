@@ -11,8 +11,8 @@ Findoc turns supplier and client invoices into ready-to-post journal entries und
 - **Journal entry generation**: each invoice becomes balanced PCM entries (401100 / 344100 / 6xxx for purchases, 342100 / 342200 / 7xxx for sales). Foreign suppliers get the 10% withholding tax (RAS) automatically.
 - **Explainable AI**: the invoice drawer shows why the model picked each account and VAT rate, and the accountant can correct it before validating.
 - **Learning from corrections**: past corrections are embedded and retrieved (RAG) to steer later extractions.
-- **Law 69-21 late-payment penalties**: overdue invoices are flagged and penalties computed as
-  `TTC × (BAM rate + 3%) × max(0, days_late − 60) / 365`.
+- **Law 69-21 late-payment fines**: the due date is the invoice date + 60 days by default (a contractual date is capped at 120 days). An unpaid invoice past its due date is flagged and its fine computed as
+  `TTC × (BAM rate + 0.85% × (months started − 1))`: the Bank Al-Maghrib rate for the first month, plus 0.85% for each further month or part of a month. Paid invoices are never flagged. The same rules live in `backend/services/loi6921.py` and `frontend/src/utils/loi6921.js`; the BAM rate is set with `TAUX_BAM` / `VITE_TAUX_BAM` (default 2.25).
 - **Company onboarding from documents**: drop a company registration PDF, image or XML and the ICE, IF, RC, CNSS, capital, legal form and address are pre-filled with Claude Vision.
 - **Finance cockpit**: a financial health score, VAT due, cash forecast, anomaly detection, customizable widgets and a monthly AI report.
 - **Operations**: bank reconciliation, payment reminders, XLSX export, an in-app assistant (FinAI) and an admin console.

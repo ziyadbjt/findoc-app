@@ -1,31 +1,24 @@
-from datetime import datetime, timedelta
 
 import openpyxl
 from openpyxl.styles import Font, PatternFill
 
+from services import loi6921
+
 
 def calculer_retard(date_facture: str, delai_jours: int, date_echeance: str | None = None) -> dict:
-    try:
-        if date_echeance:
-            echeance = datetime.strptime(date_echeance, "%Y-%m-%d")
-        else:
-            date = datetime.strptime(date_facture, "%Y-%m-%d")
-            echeance = date + timedelta(days=delai_jours)
-        aujourd_hui = datetime.now()
-        retard = (aujourd_hui - echeance).days
-        return {
-            "echeance": echeance.strftime("%Y-%m-%d"),
-            "retard_jours": max(0, retard),
-            "statut": "en_retard" if retard > 0 else "dans_les_delais",
-        }
-    except Exception:
+    """Compatibilite : retard d'une facture non payee (voir services.loi6921)."""
+    info = loi6921.situation({"date_facture": date_facture, "date_echeance": date_echeance}, delai_jours=delai_jours)
+    if info["echeance"] is None:
         return {"echeance": "-", "retard_jours": 0, "statut": "inconnu"}
+    return {
+        "echeance": info["echeance"],
+        "retard_jours": info["retard_jours"],
+        "statut": "en_retard" if info["en_retard"] else "dans_les_delais",
+    }
 
 
-def calculer_penalite(montant_ttc: float, retard_jours: int, taux_bam: float = 2.25) -> float:
-    taux_total = (taux_bam + 3) / 100
-    penalite = montant_ttc * taux_total * (retard_jours / 365)
-    return round(penalite, 2)
+def calculer_penalite(montant_ttc: float, retard_jours: int, taux_bam: float | None = None) -> float:
+    return loi6921.amende(montant_ttc, retard_jours, taux_bam)
 
 
 def _style_header(ws):
@@ -46,7 +39,7 @@ def _autosize(ws):
         ws.column_dimensions[column_letter].width = min(max_length + 2, 28)
 
 
-def build_export_workbook(factures, ecritures, taux_bam: float = 2.25):
+def build_export_workbook(factures, ecritures, taux_bam: float | None = None):
     wb = openpyxl.Workbook()
 
     journal = wb.active
@@ -106,8 +99,8 @@ def build_export_workbook(factures, ecritures, taux_bam: float = 2.25):
     for facture in factures:
         if (facture.type or "achat") == "vente":
             continue
-        info = calculer_retard(facture.date_facture, 60, facture.date_echeance)
-        penalty = calculer_penalite(float(facture.montant_ttc or 0), info["retard_jours"], taux_bam) if info["retard_jours"] > 0 else 0
+        info = loi6921.situation(facture, taux_bam=taux_bam)
+        penalty = info["amende"]
         if penalty <= 0:
             continue
         penalites.append(

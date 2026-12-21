@@ -16,6 +16,7 @@ import {
 import Drawer from "../components/Drawer";
 import { sendChatMessage } from "../api";
 import { formatMAD, formatDate } from "../utils/format";
+import { amendeFacture, echeance, isOverdue, isPaid, overdueDays } from "../utils/loi6921";
 
 const DASHBOARD_WIDGETS = [
   { key: "hero", label: "Vue d'ensemble", desc: "Montants, retards et signaux du dossier." },
@@ -106,7 +107,6 @@ function useMeasuredWidth(defaultWidth = 360) {
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const isSale = (facture) => facture?.type === "vente" || String(facture?.code_tiers || "").startsWith("CL");
-const isPaid = (facture) => ["payee", "payée", "paye", "payé", "paid"].includes(String(facture?.paiement || "").toLowerCase());
 const factureAmount = (facture) => Number(facture?.montant_ttc || 0);
 
 function calcHealthScore({ factures, overdueCount, tvaSolde, top1Amount, totalAchats }) {
@@ -586,8 +586,8 @@ export default function OverviewPage({ factures, dossier, dossierId, onNavigate,
 
   const aging = useMemo(() => {
     const buckets = { "0-30": 0, "31-60": 0, "61-90": 0, "90+": 0 };
-    factures.filter((f) => f.paiement !== "payee" && f.paiement !== "payée" && f.date_echeance).forEach((f) => {
-      const days = Math.max(0, (now - new Date(f.date_echeance)) / (1000 * 60 * 60 * 24));
+    factures.filter((f) => !isPaid(f) && echeance(f)).forEach((f) => {
+      const days = overdueDays(f, now);
       if (days <= 30) buckets["0-30"] += f.montant_ttc || 0;
       else if (days <= 60) buckets["31-60"] += f.montant_ttc || 0;
       else if (days <= 90) buckets["61-90"] += f.montant_ttc || 0;
@@ -602,12 +602,9 @@ export default function OverviewPage({ factures, dossier, dossierId, onNavigate,
   );
   const totalAchats = useMemo(() => processed.reduce((s, f) => s + (f.montant_ttc || 0), 0), [processed]);
   const totalTva = useMemo(() => processed.reduce((s, f) => s + (f.tva || 0), 0), [processed]);
-  const overdue = useMemo(() => factures.filter((f) => f.paiement === "en_retard"), [factures]);
+  const overdue = useMemo(() => factures.filter((f) => isOverdue(f, now)), [factures, now]);
   const overdueTotal = useMemo(() => overdue.reduce((s, f) => s + (f.montant_ttc || 0), 0), [overdue]);
-  const penaltyTotal = useMemo(() => overdue.reduce((s, f) => {
-    const days = Math.max(0, (now - new Date(f.date_echeance)) / 86400000);
-    return s + (f.montant_ttc || 0) * 0.0525 * Math.max(0, days - 60) / 365;
-  }, 0), [overdue, now]);
+  const penaltyTotal = useMemo(() => overdue.reduce((s, f) => s + amendeFacture(f, now), 0), [overdue, now]);
 
   const topFournisseurs = useMemo(() => {
     const map = new Map();
@@ -708,10 +705,7 @@ export default function OverviewPage({ factures, dossier, dossierId, onNavigate,
   const smartAlerts = useMemo(() => {
     const alerts = [];
     if (overdue.length > 0) {
-      const penaltyTotal = overdue.reduce((s, f) => {
-        const days = Math.max(0, (now - new Date(f.date_echeance)) / 86400000);
-        return s + (f.montant_ttc || 0) * 0.0525 * Math.max(0, days - 60) / 365;
-      }, 0);
+      const penaltyTotal = overdue.reduce((s, f) => s + amendeFacture(f, now), 0);
       alerts.push({
         type: "neg",
         icon: "alert",

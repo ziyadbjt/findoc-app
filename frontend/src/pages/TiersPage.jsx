@@ -3,6 +3,7 @@ import { Building2, Download, Search, Upload, User, Pencil, Check, X } from "luc
 
 import { formatDate, formatMAD } from "../utils/format";
 import { useCorrection } from "../hooks/useCorrection";
+import { isOverdue } from "../utils/loi6921";
 
 const escapeCsv = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
 
@@ -128,7 +129,7 @@ function TiersSection({ factures, tiersType, dossierId }) {
         previous.factures.push(facture);
         previous.total_ttc += facture.montant_ttc || 0;
         previous.total_tva += facture.tva || 0;
-        if (facture.paiement === "en_retard") previous.en_retard += facture.montant_ttc || 0;
+        if (isOverdue(facture)) previous.en_retard += facture.montant_ttc || 0;
         if (!previous.derniere_facture || facture.date_facture > previous.derniere_facture) {
           previous.derniere_facture = facture.date_facture;
         }
@@ -150,7 +151,7 @@ function TiersSection({ factures, tiersType, dossierId }) {
         previous.factures.push(facture);
         previous.total_ttc += facture.montant_ttc || 0;
         previous.total_tva += facture.tva || 0;
-        if (facture.paiement === "en_retard") previous.en_retard += facture.montant_ttc || 0;
+        if (isOverdue(facture)) previous.en_retard += facture.montant_ttc || 0;
         if (!previous.derniere_facture || facture.date_facture > previous.derniere_facture) {
           previous.derniere_facture = facture.date_facture;
         }
@@ -394,7 +395,7 @@ function TiersSection({ factures, tiersType, dossierId }) {
                     </div>
                     <div style={{ textAlign: "right" }}>
                       <div className="mono tabular" style={{ fontSize: 13, fontWeight: 500 }}>{formatMAD(facture.montant_ttc).split(",")[0]}</div>
-                      <div style={{ fontSize: 11, color: facture.paiement === "en_retard" ? "var(--neg-ink)" : "var(--ink-3)" }}>{facture.paiement || "en attente"}</div>
+                      <div style={{ fontSize: 11, color: isOverdue(facture) ? "var(--neg-ink)" : "var(--ink-3)" }}>{facture.paiement || "en attente"}</div>
                     </div>
                   </div>
                 ))}
