@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from models import schemas
 from models.database import engine
 from routers import admin, auth, chat, dossiers, factures, learning, reconciliation, relances
+from routers.auth import hash_password
 
 
 schemas.Base.metadata.create_all(bind=engine)
@@ -50,6 +51,11 @@ with sqlite3.connect(_DB_PATH) as connection:
           AND lower(email) IN ('ziyad@cabinetchami.ma', 'ziyad@findoc.local')
         """
     )
+    # Les anciens comptes pouvaient avoir un mot de passe stocke en clair : on le chiffre en bcrypt.
+    for user_id, password in connection.execute(
+        "SELECT id, hashed_password FROM users WHERE hashed_password IS NOT NULL AND hashed_password NOT LIKE '$2%'"
+    ).fetchall():
+        connection.execute("UPDATE users SET hashed_password = ? WHERE id = ?", (hash_password(password), user_id))
     existing = {row[1] for row in connection.execute("PRAGMA table_info(dossiers)")}
     for col, typ in _NEW_COLS:
         if col not in existing:

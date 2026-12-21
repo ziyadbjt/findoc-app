@@ -71,7 +71,22 @@ The Node backend works without Python dependencies: `cd backend-node && npm inst
 
 A demo database with one company (**ATLAS INDUSTRIES SA**: 16 invoices, 52 journal entries, 4 overdue invoices) ships in `backend/findoc.db`. To regenerate it, run `python backend/scripts/seed_demo.py`.
 
-Demo login: `ziyad@cabinetchami.ma` / `password123`.
+Demo login: `ziyad` (or `ziyad@cabinetchami.ma`) / `password123`. The login page only shows and pre-fills these credentials in development, or when the frontend is built with `VITE_DEMO_LOGIN=true`.
+
+### Security notes
+
+- `SECRET_KEY` is required; generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+- Accounts are created by an administrator (`POST /admin/users` or `POST /auth/register`, both admin-only). There is no public sign-up.
+- `/admin` and `/admin/status` require an admin token.
+- Uploads are capped at `MAX_UPLOAD_MB` (default 20).
+
+### Tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest tests
+```
 
 Docker: `docker compose up --build`.
 

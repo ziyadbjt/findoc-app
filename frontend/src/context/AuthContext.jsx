@@ -1,16 +1,15 @@
 import { createContext, useContext, useState, useEffect } from "react"
 import { getMe, loginUser } from "../api"
 import { MOCK_USER } from "../api/mockData"
+import { DEMO_IDENTIFIER, DEMO_PASSWORD } from "../config/demo"
 
 const AuthContext = createContext()
 const HOSTNAME = typeof window !== "undefined" ? window.location.hostname : ""
 const IS_LOCAL = HOSTNAME === "localhost" || HOSTNAME === "127.0.0.1"
 const USE_MOCK = !IS_LOCAL && !import.meta.env.VITE_API_URL
-const IS_VERCEL_PREVIEW = HOSTNAME.endsWith(".vercel.app")
-const SKIP_LOGIN =
-  import.meta.env.DEV ||
-  import.meta.env.VITE_SKIP_LOGIN === "true" ||
-  IS_VERCEL_PREVIEW
+// Connexion automatique au compte demo : uniquement en developpement local,
+// ou si VITE_SKIP_LOGIN=true est explicitement defini au build.
+const SKIP_LOGIN = import.meta.env.DEV || import.meta.env.VITE_SKIP_LOGIN === "true"
 const DEV_USER = {
   id: 1,
   email: "ziyad@findoc.local",
@@ -39,7 +38,7 @@ export function AuthProvider({ children }) {
   }
 
   const loginDemoSession = async () => {
-    const res = await loginUser("ziyad", "ziyad123")
+    const res = await loginUser(DEMO_IDENTIFIER, DEMO_PASSWORD)
     return hydrateSession(res.data.access_token)
   }
 

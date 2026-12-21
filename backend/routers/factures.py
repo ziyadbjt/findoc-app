@@ -1,7 +1,6 @@
 import io
 import os
 import re
-import shutil
 import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
@@ -15,6 +14,7 @@ from routers.auth import get_current_user
 from services.claude import analyser_rattachement_exercice, generer_ecritures, generate_monthly_report
 from services.document_ai import extract_facture
 from services.export import build_export_workbook
+from services.uploads import require_dossier, save_upload
 
 router = APIRouter(prefix="/factures", tags=["Factures"])
 
@@ -40,6 +40,7 @@ class UploadFactureItem(BaseModel):
     source_ai: str | None = None
     confiance: float | None = None
     validation_status: str | None = None
+    erreur: str | None = None
 
 
 class UploadFacturesResponse(BaseModel):
@@ -80,21 +81,24 @@ async def upload_factures(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
+    dossier = require_dossier(db, dossier_id)
     results = []
     for file in files:
-        if not file.filename.lower().endswith((".pdf", ".png", ".jpg", ".jpeg")):
-            results.append({"fichier": file.filename, "statut": "erreur"})
+        if not (file.filename or "").lower().endswith((".pdf", ".png", ".jpg", ".jpeg")):
+            results.append({"fichier": file.filename, "statut": "erreur", "erreur": "Format non supporte (PDF, PNG, JPG)"})
             continue
 
         safe_ext = os.path.splitext(file.filename or "")[-1].lower()
         safe_name = f"{dossier_id}_{uuid.uuid4().hex}{safe_ext}"
         path = os.path.join(UPLOAD_DIR, safe_name)
-        with open(path, "wb") as handle:
-            shutil.copyfileobj(file.file, handle)
+        try:
+            save_upload(file, path)
+        except HTTPException as exc:
+            results.append({"fichier": file.filename, "statut": "erreur", "erreur": exc.detail})
+            continue
 
         extracted = extract_facture(path, file.filename, dossier_id)
         exercice_analysis = analyser_rattachement_exercice({**extracted, "nom_fichier": file.filename})
-        dossier = db.query(Dossier).filter(Dossier.id == dossier_id).first()
         exercice_rattachement = extracted.get("exercice_rattachement") or exercice_analysis.get("exercice_rattachement") or (dossier.exercice_courant if dossier else None)
         traitement_comptable = extracted.get("traitement_comptable") or exercice_analysis.get("traitement_comptable")
         niveau_risque = extracted.get("niveau_risque") or exercice_analysis.get("niveau_risque")
