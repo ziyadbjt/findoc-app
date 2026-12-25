@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from models.database import SessionLocal, get_db
 from models.schemas import AuditLog, Dossier, Ecriture, Facture, User
-from routers.auth import get_current_user, hash_password
+from routers.auth import check_role_assignable, get_current_user, hash_password, require_admin
 
 router = APIRouter(tags=["Admin"])
 load_dotenv()
@@ -80,7 +80,7 @@ def _collect_status() -> dict:
     summary="Etat technique du backend",
     description="Retourne les compteurs de base de donnees et l'etat des integrations Claude et Document AI.",
 )
-def admin_status():
+def admin_status(current_user=Depends(require_admin)):
     return _collect_status()
 
 
@@ -90,7 +90,7 @@ def admin_status():
     summary="Interface d'administration backend",
     description="Affiche un panneau backend lisible avec etat de sante, integrations et raccourcis.",
 )
-def admin_dashboard():
+def admin_dashboard(current_user=Depends(require_admin)):
     status = _collect_status()
     db_status = status["database"]
     integrations = status["integrations"]
@@ -419,7 +419,7 @@ def get_audit_log(
             "ressource_id": l.ressource_id,
             "details": l.details,
             "ip": l.ip,
-            "created_at": l.created_at.isoformat(),
+            "created_at": l.created_at.isoformat() if l.created_at else None,
         }
         for l in logs
     ]
@@ -449,7 +449,7 @@ def list_users(db: Session = Depends(get_db), current_user=Depends(get_current_u
         raise HTTPException(status_code=403, detail="Accès réservé aux administrateurs")
     users = db.query(User).order_by(User.created_at.desc()).all()
     return [
-        {"id": u.id, "email": u.email, "nom": u.nom, "role": u.role, "created_at": u.created_at.isoformat()}
+        {"id": u.id, "email": u.email, "nom": u.nom, "role": u.role, "created_at": u.created_at.isoformat() if u.created_at else None}
         for u in users
     ]
 
@@ -466,6 +466,7 @@ def create_user(
 ):
     if current_user.role not in ("admin", "super"):
         raise HTTPException(status_code=403, detail="Accès réservé aux administrateurs")
+    check_role_assignable(payload.role, current_user)
     if db.query(User).filter(User.email == payload.email).first():
         raise HTTPException(status_code=400, detail="Email déjà utilisé")
     user = User(email=payload.email, hashed_password=hash_password(payload.password), nom=payload.nom, role=payload.role)
@@ -495,7 +496,10 @@ def update_user(
         raise HTTPException(status_code=404, detail="Utilisateur introuvable")
     if payload.nom is not None:
         user.nom = payload.nom
+    if user.role == "super" and current_user.role != "super":
+        raise HTTPException(status_code=403, detail="Seul un super-administrateur peut modifier ce compte")
     if payload.role is not None:
+        check_role_assignable(payload.role, current_user)
         user.role = payload.role
     if payload.password:
         user.hashed_password = hash_password(payload.password)
@@ -522,6 +526,8 @@ def delete_user(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Utilisateur introuvable")
+    if user.role == "super" and current_user.role != "super":
+        raise HTTPException(status_code=403, detail="Seul un super-administrateur peut supprimer ce compte")
     db.delete(user)
     db.commit()
     log_action(db, current_user.id, current_user.email, "delete_user", "user", user_id,

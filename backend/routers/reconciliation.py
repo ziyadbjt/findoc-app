@@ -1,5 +1,4 @@
 import os
-import shutil
 import uuid
 
 from fastapi import APIRouter, Depends, File, UploadFile
@@ -11,6 +10,7 @@ from models.schemas import Facture
 from routers.auth import get_current_user
 from services.bank_ai import extract_bank_statement
 from services.export import calculer_penalite, calculer_retard
+from services.uploads import require_dossier, save_upload
 
 router = APIRouter(prefix="/reconciliation", tags=["Reconciliation bancaire"])
 
@@ -96,11 +96,11 @@ async def upload_releve_bancaire(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
+    require_dossier(db, dossier_id)
     safe_ext = os.path.splitext(file.filename or "")[-1].lower()
     safe_name = f"{dossier_id}_bank_{uuid.uuid4().hex}{safe_ext}"
     path = os.path.join(UPLOAD_DIR, safe_name)
-    with open(path, "wb") as handle:
-        shutil.copyfileobj(file.file, handle)
+    save_upload(file, path)
 
     extracted = extract_bank_statement(path, file.filename)
     factures = db.query(Facture).filter(Facture.dossier_id == dossier_id).all()

@@ -1,3 +1,4 @@
+import logging
 import os
 import time
 from collections import defaultdict
@@ -39,6 +40,10 @@ router = APIRouter(prefix="/auth", tags=["Authentification"])
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
     raise RuntimeError("SECRET_KEY manquante — definissez-la dans backend/.env")
+if SECRET_KEY == "findoc_secret_key_change_in_production" or len(SECRET_KEY) < 32:
+    logging.getLogger(__name__).warning(
+        "SECRET_KEY faible ou par defaut : generez-en une avec `python -c \"import secrets; print(secrets.token_urlsafe(48))\"`"
+    )
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 1440))
 
@@ -65,11 +70,12 @@ class CurrentUserResponse(BaseModel):
 
 
 def verify_password(plain, hashed):
-    if not hashed:
+    if not hashed or not str(hashed).startswith("$2"):
         return False
-    if not str(hashed).startswith("$2"):
-        return plain == hashed
-    return pwd_context.verify(plain, hashed)
+    try:
+        return pwd_context.verify(plain, hashed)
+    except ValueError:
+        return False
 
 
 def hash_password(password):
@@ -99,40 +105,6 @@ def find_user_by_identifier(db: Session, identifier: str):
     )
 
 
-def ensure_demo_user(db: Session):
-    user = (
-        db.query(User)
-        .filter(
-            or_(
-                func.lower(User.username) == "ziyad",
-                func.lower(User.email) == "ziyad@findoc.local",
-                func.lower(User.email) == "ziyad@cabinetchami.ma",
-            )
-        )
-        .first()
-    )
-    if user:
-        if not user.username:
-            user.username = "ziyad"
-        if not user.hashed_password:
-            user.hashed_password = hash_password("ziyad123")
-        db.commit()
-        db.refresh(user)
-        return user
-
-    user = User(
-        email="ziyad@findoc.local",
-        username="ziyad",
-        hashed_password=hash_password("ziyad123"),
-        nom="Ziyad",
-        role="admin",
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-    return user
-
-
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
@@ -148,13 +120,38 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     return user
 
 
+ROLES = ("junior", "collab", "admin", "super")
+ADMIN_ROLES = ("admin", "super")
+
+
+def require_admin(current_user: User = Depends(get_current_user)):
+    if current_user.role not in ADMIN_ROLES:
+        raise HTTPException(status_code=403, detail="Accès réservé aux administrateurs")
+    return current_user
+
+
+def check_role_assignable(role: str, current_user: User):
+    if role not in ROLES:
+        raise HTTPException(status_code=400, detail=f"Role invalide. Valeurs possibles : {', '.join(ROLES)}")
+    if role == "super" and current_user.role != "super":
+        raise HTTPException(status_code=403, detail="Seul un super-administrateur peut attribuer ce role")
+
+
 @router.post(
     "/register",
     response_model=RegisterResponse,
-    summary="Creer un compte utilisateur",
-    description="Cree un utilisateur local dans SQLite avec mot de passe chiffre en bcrypt.",
+    summary="Creer un compte utilisateur (administrateurs uniquement)",
+    description="Cree un utilisateur local avec mot de passe chiffre en bcrypt. Reserve aux administrateurs.",
 )
-def register(email: str, password: str, nom: str, role: str = "junior", db: Session = Depends(get_db)):
+def register(
+    email: str,
+    password: str,
+    nom: str,
+    role: str = "junior",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    check_role_assignable(role, current_user)
     existing = db.query(User).filter(User.email == email).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email deja utilise")
@@ -176,10 +173,7 @@ def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db
     _check_rate_limit(request.client.host if request.client else "unknown")
     identifier = form_data.username.strip()
     user = find_user_by_identifier(db, identifier)
-    demo_login = identifier.lower() == "ziyad" and form_data.password == "ziyad123"
-    if demo_login and not user:
-        user = ensure_demo_user(db)
-    if not user or (not demo_login and not verify_password(form_data.password, user.hashed_password)):
+    if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Identifiant ou mot de passe incorrect")
 
     token = create_token({"sub": user.email})

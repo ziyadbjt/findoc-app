@@ -3,10 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRight, Lock, User } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import BrandLogo from "../components/BrandLogo";
+import { DEMO_IDENTIFIER, DEMO_PASSWORD, SHOW_DEMO_LOGIN } from "../config/demo";
 
 export default function Login() {
-  const [identifier, setIdentifier] = useState("ziyad");
-  const [password, setPassword] = useState("ziyad123");
+  const [identifier, setIdentifier] = useState(SHOW_DEMO_LOGIN ? DEMO_IDENTIFIER : "");
+  const [password, setPassword] = useState(SHOW_DEMO_LOGIN ? DEMO_PASSWORD : "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const { login } = useAuth();
@@ -40,11 +41,13 @@ export default function Login() {
           <div className="login-panel__top">
             <h1 id="login-title" className="login-panel__title">Connexion</h1>
             <p className="login-panel__copy">Accédez à votre espace FinDoc</p>
-            <div className="login-demo-strip" aria-label="Identifiants de démonstration">
-              <span>Accès démo</span>
-              <strong>ziyad</strong>
-              <strong>ziyad123</strong>
-            </div>
+            {SHOW_DEMO_LOGIN && (
+              <div className="login-demo-strip" aria-label="Identifiants de démonstration">
+                <span>Accès démo</span>
+                <strong>{DEMO_IDENTIFIER}</strong>
+                <strong>{DEMO_PASSWORD}</strong>
+              </div>
+            )}
           </div>
 
           <form className="login-form" onSubmit={submit}>
