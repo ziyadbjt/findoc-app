@@ -5,6 +5,8 @@ Findoc turns supplier and client invoices into ready-to-post journal entries und
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
+**[Live demo](https://findoc-app-ruddy.vercel.app)**: no sign-up, fictional data, runs entirely in your browser.
+
 ## Features
 
 - **Invoice extraction**: upload a PDF or image. Text is read with `pdfplumber`, then Claude extracts the supplier, amounts, VAT, dates and invoice number, each with a confidence score.
@@ -40,7 +42,7 @@ Findoc turns supplier and client invoices into ready-to-post journal entries und
 ### Design choices
 
 - **One backend.** All AI and accounting logic lives in the FastAPI service; the earlier Express fallback was removed so every fix and test applies to a single codebase.
-- **Mock data layer.** When the frontend runs without an API (`VITE_API_URL` unset, non-local host), it serves seeded demo data, so the Vercel preview always works.
+- **Interactive demo with no server.** When the frontend is built without `VITE_API_URL` (or with `VITE_DEMO_MODE=true`), `src/api/demo/` answers every API call in the browser: fictional companies, dates relative to today, changes kept in `localStorage`, real text extraction from uploaded PDFs (pdf.js), bank matching and XLSX exports. The assistant and the monthly report are rule-based there; the full version uses Claude. No invoice leaves the visitor's browser.
 - **Works without an API key, but never guesses.** Without `ANTHROPIC_API_KEY`, invoices are read from the PDF text with deterministic rules (HT, TVA, TTC, dates, number). Every invoice read this way, and every invoice whose HT + TVA does not match the TTC, is marked *à vérifier*. A document with no readable amount creates no journal entry.
 - **Accounting rules live in code, not prompts.** Claude extracts and proposes entries. The PCM mapping, VAT, RAS and penalty maths are deterministic Python (`backend/services/export.py`, `backend/services/claude.py`).
 

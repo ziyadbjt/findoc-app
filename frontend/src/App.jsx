@@ -2,6 +2,8 @@ import { Suspense, lazy } from "react"
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom"
 import { AuthProvider, useAuth } from "./context/AuthContext"
 import { ToastProvider } from "./context/ToastContext"
+import DemoBar from "./components/DemoBar"
+import { DEMO_MODE } from "./config/demo"
 
 const Login = lazy(() => import("./pages/Login"))
 const Dossiers = lazy(() => import("./pages/Dossiers"))
@@ -21,7 +23,7 @@ function RouteFallback() {
 }
 
 function PrivateRoute({ children }) {
-  const { authReady } = useAuth()
+  const { authReady, token } = useAuth()
   if (!authReady) {
     return (
       <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#060b0a", color: "#8fd4bc", fontFamily: "Inter, sans-serif", fontSize: 13 }}>
@@ -29,6 +31,7 @@ function PrivateRoute({ children }) {
       </div>
     )
   }
+  if (!token) return <Navigate to="/login" replace />
   return children
 }
 
@@ -39,7 +42,7 @@ function AnimatedRoutes() {
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<Navigate to="/dossiers" replace />} />
-          <Route path="/login" element={<Navigate to="/dossiers" replace />} />
+          <Route path="/login" element={DEMO_MODE ? <Navigate to="/dossiers" replace /> : <Login />} />
           <Route path="/dossiers" element={<PrivateRoute><Dossiers /></PrivateRoute>} />
           <Route path="/admin" element={<PrivateRoute><AdminPage /></PrivateRoute>} />
           <Route path="/dashboard/:id" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
@@ -56,6 +59,7 @@ function App() {
       <ToastProvider>
         <BrowserRouter>
           <AnimatedRoutes />
+          <DemoBar />
         </BrowserRouter>
       </ToastProvider>
     </AuthProvider>

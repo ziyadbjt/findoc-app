@@ -568,7 +568,7 @@ function FinAITab({ dossier }) {
             <div>
               <div style={{ fontSize: 13, fontWeight: 500 }}>Moteur vectoriel</div>
               <div style={{ fontSize: 11.5, color: "var(--ink-2)" }}>
-                {ragStatus?.rag_available ? "ChromaDB opérationnel" : "Non installé"}
+                {ragStatus?.demo ? "Simulé dans la démo" : ragStatus?.rag_available ? "ChromaDB opérationnel" : "Non installé"}
               </div>
             </div>
           </div>
@@ -581,7 +581,7 @@ function FinAITab({ dossier }) {
           </div>
         </div>
 
-        {ragStatus && !ragStatus.rag_available && (
+        {ragStatus && !ragStatus.rag_available && !ragStatus.demo && (
           <div style={{ marginTop: 12, padding: "12px 14px", background: "var(--warn-bg)", borderRadius: 10, fontSize: 12, color: "var(--warn-ink)" }}>
             <div style={{ fontWeight: 600, marginBottom: 4 }}>Pour activer le vrai ML :</div>
             <code style={{ fontSize: 11, fontFamily: "var(--font-mono)" }}>pip install chromadb sentence-transformers</code>

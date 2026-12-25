@@ -287,7 +287,7 @@ function SourceEditor({ title, enabled, baseValue, rateValue, onToggle, onBaseCh
         <input type="checkbox" checked={enabled} onChange={(e) => onToggle(e.target.checked)} />
         <div>
           <div style={{ fontSize: 12.5, fontWeight: 500 }}>{title}</div>
-          <div style={{ fontSize: 11.5, color: "var(--ink-2)" }}>Montants mock utilisés dans le calcul TVA</div>
+          <div style={{ fontSize: 11.5, color: "var(--ink-2)" }}>Montants saisis ci-dessous, utilisés dans le calcul TVA</div>
         </div>
       </label>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, opacity: enabled ? 1 : 0.55 }}>

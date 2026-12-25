@@ -1,12 +1,13 @@
-import { Suspense, lazy, useState, useEffect, useCallback, useRef } from "react";
+import { Suspense, lazy, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { RefreshCw } from "lucide-react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import {
-  getDossier, getFactures, getEcritures, exportJournal, MOCK_NOTIFICATIONS, updateDossier,
+  getDossier, getFactures, getEcritures, exportJournal, updateDossier,
 } from "../api";
-import { enrichDossier, enrichFacture } from "../utils/format";
+import { enrichDossier, enrichFacture, formatMAD } from "../utils/format";
+import { amendeFacture, isOverdue } from "../utils/loi6921";
 import { Sidebar, Topbar, CmdK, NotificationsPanel } from "../components/Shell";
 
 const ChatBot = lazy(() => import("../components/ChatBot"));
@@ -53,6 +54,28 @@ function normalizeEcriture(row, factureById) {
     journal: row.journal || "AC",
     tiers: row.tiers || facture.fournisseur || "",
   };
+}
+
+// Notifications deduites des factures du dossier.
+function buildNotifications(factures) {
+  const s = (n) => (n > 1 ? "s" : "");
+  const retards = factures.filter((f) => isOverdue(f));
+  const aRevoir = factures.filter((f) => f.validation_status === "a_verifier");
+  const aRapprocher = factures.filter((f) => f.paiement === "a_rapprocher");
+  return [
+    retards.length > 0 && {
+      id: "retards", kind: "warn", ts: "Aujourd'hui", title: `${retards.length} facture${s(retards.length)} en retard`,
+      body: `Amende loi 69-21 estimée : ${formatMAD(retards.reduce((sum, f) => sum + amendeFacture(f), 0))} MAD`,
+    },
+    aRevoir.length > 0 && {
+      id: "revue", kind: "ai", ts: "Aujourd'hui", title: `${aRevoir.length} facture${s(aRevoir.length)} à vérifier`,
+      body: "Extraction à confirmer avant validation",
+    },
+    aRapprocher.length > 0 && {
+      id: "rapprochement", kind: "reconcile", ts: "Aujourd'hui", title: `${aRapprocher.length} paiement${s(aRapprocher.length)} à rapprocher`,
+      body: "Importez un relevé bancaire pour confirmer les règlements",
+    },
+  ].filter(Boolean);
 }
 
 function PageFallback() {
@@ -264,6 +287,8 @@ export default function Dashboard() {
     relances: factures.filter((f) => f.paiement === "en_retard").length,
   };
 
+  const notifications = useMemo(() => buildNotifications(factures), [factures]);
+
   const handleLogout = () => {
     logout();
     navigate("/login");
@@ -318,7 +343,7 @@ export default function Dashboard() {
     if (route === "anomalies") return <AnomaliesPage factures={factures} />;
     if (route === "treso") return <TresoPage factures={factures} dossier={dossier} />;
     if (route === "finance_ops") return <FinanceOpsPage {...pageProps} onNavigate={setRoute} />;
-    if (route === "reconciliation") return <ReconciliationPage factures={factures} dossierId={id} />;
+    if (route === "reconciliation") return <ReconciliationPage factures={factures} dossierId={id} onRefresh={loadData} />;
     if (route === "parametres") return <SettingsPage dossier={dossier} onUpdateDossier={handleUpdateDossier} />;
     if (route === "rapport_mensuel") return <RapportMensuelPage dossierId={id} dossier={dossier} />;
     return null;
@@ -344,7 +369,7 @@ export default function Dashboard() {
           onOpenCmd={() => setShowCmd(true)}
           onOpenNotifs={() => setShowNotifs(true)}
           onOpenChat={() => setShowChat(true)}
-          hasNotifs={MOCK_NOTIFICATIONS.length > 0}
+          hasNotifs={notifications.length > 0}
           currentExercise={currentExercise}
           onChangeExercise={handleChangeExercise}
         />
@@ -392,7 +417,7 @@ export default function Dashboard() {
       <NotificationsPanel
         open={showNotifs}
         onClose={() => setShowNotifs(false)}
-        notifications={MOCK_NOTIFICATIONS}
+        notifications={notifications}
       />
 
       <Suspense fallback={null}>

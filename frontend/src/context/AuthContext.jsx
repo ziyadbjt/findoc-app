@@ -1,12 +1,8 @@
 import { createContext, useContext, useState, useEffect } from "react"
 import { getMe, loginUser } from "../api"
-import { MOCK_USER } from "../api/mockData"
-import { DEMO_IDENTIFIER, DEMO_PASSWORD } from "../config/demo"
+import { DEMO_IDENTIFIER, DEMO_MODE, DEMO_PASSWORD } from "../config/demo"
 
 const AuthContext = createContext()
-const HOSTNAME = typeof window !== "undefined" ? window.location.hostname : ""
-const IS_LOCAL = HOSTNAME === "localhost" || HOSTNAME === "127.0.0.1"
-const USE_MOCK = !IS_LOCAL && !import.meta.env.VITE_API_URL
 // Connexion automatique au compte demo : uniquement en developpement local,
 // ou si VITE_SKIP_LOGIN=true est explicitement defini au build.
 const SKIP_LOGIN = import.meta.env.DEV || import.meta.env.VITE_SKIP_LOGIN === "true"
@@ -45,9 +41,8 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const storedToken = localStorage.getItem("token")
     const bootstrap = async () => {
-      if (USE_MOCK) {
-        setToken("demo-token")
-        setUser(MOCK_USER)
+      if (DEMO_MODE) {
+        await loginDemoSession()
         setAuthReady(true)
         return
       }
@@ -92,7 +87,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem("token")
     setToken(null)
     setUser(null)
-    window.location.href = "/dossiers"
+    window.location.href = DEMO_MODE ? "/dossiers" : "/login"
   }
 
   return (
