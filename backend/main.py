@@ -65,6 +65,23 @@ with sqlite3.connect(_DB_PATH) as connection:
         if col not in facture_existing:
             connection.execute(f"ALTER TABLE factures ADD COLUMN {col} {typ}")
 
+def _bootstrap_admin():
+    """Cree le premier compte admin a partir de ADMIN_EMAIL / ADMIN_PASSWORD si la base n'a aucun utilisateur."""
+    email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+    password = os.getenv("ADMIN_PASSWORD", "")
+    if not email or not password:
+        return
+    with sqlite3.connect(_DB_PATH) as connection:
+        if connection.execute("SELECT COUNT(*) FROM users").fetchone()[0]:
+            return
+        connection.execute(
+            "INSERT INTO users (email, hashed_password, nom, role, created_at) VALUES (?, ?, ?, 'admin', CURRENT_TIMESTAMP)",
+            (email, hash_password(password), os.getenv("ADMIN_NOM", "Administrateur")),
+        )
+
+
+_bootstrap_admin()
+
 app = FastAPI(
     title="FinDoc Backend API",
     summary="API de gestion documentaire et comptable pour FinDoc.",
@@ -82,11 +99,15 @@ app = FastAPI(
     contact={"name": "FinDoc", "email": "support@findoc.app"},
 )
 
+# Origines autorisees en production (ex. l'URL Vercel du frontend), separees par des virgules.
+_FRONTEND_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("FRONTEND_ORIGINS", "").split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        *_FRONTEND_ORIGINS,
     ],
     allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=True,
@@ -117,6 +138,11 @@ def root():
         "admin": "/admin",
         "status": "/admin/status",
     }
+
+
+@app.get("/health", tags=["system"], summary="Sonde de sante pour l'hebergeur")
+def health():
+    return {"status": "ok"}
 
 
 if __name__ == "__main__":

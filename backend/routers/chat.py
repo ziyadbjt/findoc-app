@@ -82,6 +82,22 @@ def chat(payload: ChatRequest, db: Session = Depends(get_db), current_user=Depen
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
+@router.post(
+    "/chat/answer",
+    summary="Dialoguer avec l'assistant IA (reponse complete, sans streaming)",
+    description="Meme assistant que /chat, pour les navigateurs qui gerent mal le streaming (iPhone, iPad).",
+)
+def chat_answer(payload: ChatRequest, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    message = payload.message.strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="message requis")
+    context = build_chat_context(db, payload.dossier_id)
+    answer = "".join(
+        stream_chat_response(message, [item.model_dump() for item in payload.historique], context)
+    ).strip()
+    return {"ok": True, "answer": answer}
+
+
 @router.get(
     "/chat/team/{dossier_id}",
     response_model=list[TeamMessageResponse],
