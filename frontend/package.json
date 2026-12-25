@@ -17,7 +17,7 @@
     "react-dom": "^19.2.4",
     "react-router-dom": "^7.14.1",
     "recharts": "^3.8.1",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
@@ -32,6 +32,6 @@
     "globals": "^17.4.0",
     "jsdom": "^27.0.1",
     "vite": "^8.0.4",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   }
 }
