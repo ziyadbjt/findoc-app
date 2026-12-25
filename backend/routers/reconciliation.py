@@ -9,7 +9,7 @@ from models.database import get_db
 from models.schemas import Facture
 from routers.auth import get_current_user
 from services.bank_ai import extract_bank_statement
-from services.export import calculer_penalite, calculer_retard
+from services import loi6921
 from services.uploads import require_dossier, save_upload
 
 router = APIRouter(prefix="/reconciliation", tags=["Reconciliation bancaire"])
@@ -42,19 +42,23 @@ class ReconciliationSummary(BaseModel):
 )
 def reconcilier(
     dossier_id: int,
-    taux_bam: float = 2.25,
+    taux_bam: float | None = None,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
     factures = db.query(Facture).filter(Facture.dossier_id == dossier_id).all()
 
+    taux = loi6921.taux_bam_defaut() if taux_bam is None else taux_bam
     resultats = []
     for facture in factures:
-        delai = DELAIS.get(facture.code_tiers, 60)
-        retard_info = calculer_retard(facture.date_facture, delai, facture.date_echeance)
-        penalite = 0.0
-        if retard_info["retard_jours"] > 0:
-            penalite = calculer_penalite(float(facture.montant_ttc or 0), retard_info["retard_jours"], taux_bam)
+        delai = DELAIS.get(facture.code_tiers, loi6921.DELAI_LEGAL_JOURS)
+        info = loi6921.situation(facture, taux_bam=taux, delai_jours=delai)
+        if info["payee"]:
+            statut = "payee"
+        elif info["en_retard"]:
+            statut = "en_retard"
+        else:
+            statut = "en_attente"
 
         resultats.append(
             {
@@ -65,11 +69,11 @@ def reconcilier(
                 "montant_ttc": facture.montant_ttc,
                 "date_facture": facture.date_facture,
                 "delai_contractuel": delai,
-                "echeance": retard_info["echeance"],
-                "statut_paiement": facture.paiement or ("en_retard" if retard_info["retard_jours"] > 0 else "en_attente"),
-                "retard_jours": retard_info["retard_jours"],
-                "penalite_mad": penalite,
-                "loi_6921": retard_info["statut"] == "en_retard",
+                "echeance": info["echeance"] or "-",
+                "statut_paiement": statut,
+                "retard_jours": info["retard_jours"],
+                "penalite_mad": info["amende"],
+                "loi_6921": info["en_retard"],
             }
         )
 
@@ -80,7 +84,7 @@ def reconcilier(
         "total_factures": len(resultats),
         "retards_loi_6921": len(retards),
         "total_penalites_mad": round(total_penalites, 2),
-        "taux_bam_applique": taux_bam,
+        "taux_bam_applique": taux,
         "resultats": resultats,
     }
 

@@ -25,6 +25,7 @@ import { DossierAvatar } from "../components/Shell";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { enrichDossier, enrichFacture, formatDate, formatMAD } from "../utils/format";
+import { isOverdue } from "../utils/loi6921";
 
 const ROLE_META = {
   admin: { label: "Admin", color: "var(--accent-ink)", bg: "var(--accent-bg)" },
@@ -35,7 +36,7 @@ const ROLE_META = {
 function countAlerts(factures) {
   return factures.reduce((total, facture) => {
     const needsValidation = facture.statut === "a_valider" || facture.statut === "à_valider";
-    const latePayment = facture.paiement === "en_retard";
+    const latePayment = isOverdue(facture);
     return total + (needsValidation ? 1 : 0) + (latePayment ? 1 : 0);
   }, 0);
 }
@@ -112,7 +113,7 @@ export default function AdminPage() {
       const rows = facturesByDossier.map(({ dossier, factures }) => {
         const achats = factures.filter((facture) => (facture.type || "achat") !== "vente");
         const ventes = factures.filter((facture) => facture.type === "vente");
-        const lateCount = factures.filter((facture) => facture.paiement === "en_retard").length;
+        const lateCount = factures.filter((facture) => isOverdue(facture)).length;
         const pendingCount = factures.filter(
           (facture) => facture.statut === "a_valider" || facture.statut === "à_valider"
         ).length;
@@ -186,7 +187,7 @@ export default function AdminPage() {
 
   const cabinetStats = useMemo(() => {
     const allFactures = cabinetRows.flatMap((row) => row.factures);
-    const lateFactures = allFactures.filter((facture) => facture.paiement === "en_retard").length;
+    const lateFactures = allFactures.filter((facture) => isOverdue(facture)).length;
     const pendingFactures = allFactures.filter(
       (facture) => facture.statut === "a_valider" || facture.statut === "à_valider"
     ).length;
