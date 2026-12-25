@@ -17,25 +17,19 @@ const ACTION_LABELS = {
   login: "Connexion",
 };
 
-export default function AuditPage({ dossier, user }) {
+export default function AuditPage({ user }) {
   const { token } = useAuth();
   const [q, setQ] = useState("");
   const [actionFilter, setActionFilter] = useState("Toutes");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const isAdmin = user?.role === "admin" || user?.role === "super";
   const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(isAdmin && token));
   const [error, setError] = useState(null);
-
-  const isAdmin = Boolean(
-    user?.role === "admin" ||
-    user?.is_admin ||
-    user?.email?.startsWith("ziyad@")
-  );
 
   useEffect(() => {
     if (!isAdmin || !token) return;
-    setLoading(true);
     axios.get(`${BASE}/admin/audit?limit=200`, { headers: { Authorization: `Bearer ${token}` } })
       .then(res => setEvents(res.data || []))
       .catch(() => setError("Erreur lors du chargement du journal d'audit"))

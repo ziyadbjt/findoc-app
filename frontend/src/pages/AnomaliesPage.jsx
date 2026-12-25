@@ -4,7 +4,6 @@ import { formatMAD, formatDate } from "../utils/format";
 
 function detectAnomalies(factures) {
   const anomalies = [];
-  const now = new Date();
 
   // 1. Doublons — même fournisseur + même montant + date proche (±7j)
   for (let i = 0; i < factures.length; i++) {

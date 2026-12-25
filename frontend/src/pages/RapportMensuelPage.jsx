@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { Sparkles, Copy, Check, RefreshCw, FileText, ChevronDown } from "lucide-react";
 import { generateMonthlyReport } from "../api";
 import { useAuth } from "../context/AuthContext";
@@ -58,7 +58,7 @@ function renderInline(text) {
   );
 }
 
-export default function RapportMensuelPage({ dossierId, dossier }) {
+export default function RapportMensuelPage({ dossierId }) {
   const { token } = useAuth();
   const toast = useToast();
   const now = new Date();
@@ -67,7 +67,6 @@ export default function RapportMensuelPage({ dossierId, dossier }) {
   const [rapport, setRapport] = useState("");
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-  const abortRef = useRef(null);
 
   const annees = Array.from({ length: 3 }, (_, i) => now.getFullYear() - i);
 

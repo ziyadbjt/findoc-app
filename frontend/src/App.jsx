@@ -21,7 +21,7 @@ function RouteFallback() {
 }
 
 function PrivateRoute({ children }) {
-  const { token, authReady } = useAuth()
+  const { authReady } = useAuth()
   if (!authReady) {
     return (
       <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#060b0a", color: "#8fd4bc", fontFamily: "Inter, sans-serif", fontSize: 13 }}>
