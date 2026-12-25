@@ -99,13 +99,13 @@ def create_dossier(
     summary="Extraire les informations d'une societe depuis un document",
     description="Analyse un PDF, JPG, PNG ou XML pour pre-remplir un dossier societe.",
 )
-async def extract_societe_from_doc(file: UploadFile = File(...), current_user=Depends(get_current_user)):
+def extract_societe_from_doc(file: UploadFile = File(...), current_user=Depends(get_current_user)):
     allowed = {"pdf", "jpg", "jpeg", "png", "xml"}
     ext = (file.filename or "").rsplit(".", 1)[-1].lower()
     if ext not in allowed:
         raise HTTPException(status_code=400, detail=f"Format non supporte : .{ext}. Utilisez PDF, JPG, PNG ou XML.")
 
-    data = await file.read()
+    data = file.file.read(20 * 1024 * 1024 + 1)
     if len(data) > 20 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Fichier trop lourd (max 20 Mo)")
 

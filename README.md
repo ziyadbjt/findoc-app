@@ -39,7 +39,7 @@ Findoc turns supplier and client invoices into ready-to-post journal entries und
 |-------|-------|
 | Frontend | React 19, Vite, React Router 7, Recharts, Vitest |
 | API | Python FastAPI, SQLAlchemy, JWT (python-jose + bcrypt) |
-| AI | Anthropic Claude (Sonnet, configurable via `ANTHROPIC_MODEL`), pdfplumber, ChromaDB for the RAG |
+| AI | Anthropic Claude (Opus 5.5 by default, configurable via `ANTHROPIC_MODEL`), pdfplumber, ChromaDB for the RAG |
 | Data | SQLite |
 | Deploy | Vercel (frontend), Railway (Node API), Docker Compose for self-hosting |
 
@@ -47,6 +47,7 @@ Findoc turns supplier and client invoices into ready-to-post journal entries und
 
 - **Two backends.** The FastAPI service holds the AI and accounting logic. A lightweight Express service reads the same SQLite file, so the demo stays online on a free Railway instance even when the Python stack is not deployed.
 - **Mock data layer.** When the frontend runs without an API (`VITE_API_URL` unset, non-local host), it serves seeded demo data, so the Vercel preview always works.
+- **Works without an API key, but never guesses.** Without `ANTHROPIC_API_KEY`, invoices are read from the PDF text with deterministic rules (HT, TVA, TTC, dates, number). Every invoice read this way, and every invoice whose HT + TVA does not match the TTC, is marked *à vérifier*. A document with no readable amount creates no journal entry.
 - **Accounting rules live in code, not prompts.** Claude extracts and proposes entries. The PCM mapping, VAT, RAS and penalty maths are deterministic Python (`backend/services/export.py`, `backend/services/claude.py`).
 
 ## Getting started

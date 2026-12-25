@@ -1,19 +1,6 @@
 import base64
-import json
-import os
 import xml.etree.ElementTree as ET
-from anthropic import Anthropic
-
-_client = None
-
-def _get_client():
-    global _client
-    if _client is None:
-        key = os.getenv("ANTHROPIC_API_KEY")
-        if not key:
-            raise ValueError("ANTHROPIC_API_KEY manquante dans .env")
-        _client = Anthropic(api_key=key)
-    return _client
+from services import llm
 
 _PROMPT = """Tu es un expert en lecture de documents administratifs et commerciaux marocains.
 Analyse ce document et extrais les informations de la société émettrice ou destinataire principale.
@@ -40,50 +27,23 @@ Aucun texte hors JSON."""
 
 
 def _call_claude_image(data: bytes, media_type: str) -> dict:
-    client = _get_client()
     b64 = base64.standard_b64encode(data).decode()
-    msg = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1024,
-        messages=[{
-            "role": "user",
-            "content": [
+    return llm.ask_json([
                 {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}},
                 {"type": "text", "text": _PROMPT},
-            ]
-        }]
-    )
-    return json.loads(msg.content[0].text.strip())
+            ], kind="vision", effort=None)
 
 
 def _call_claude_pdf(data: bytes) -> dict:
-    client = _get_client()
     b64 = base64.standard_b64encode(data).decode()
-    msg = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1024,
-        messages=[{
-            "role": "user",
-            "content": [
+    return llm.ask_json([
                 {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}},
                 {"type": "text", "text": _PROMPT},
-            ]
-        }]
-    )
-    return json.loads(msg.content[0].text.strip())
+            ], kind="vision", effort=None)
 
 
 def _call_claude_text(text: str) -> dict:
-    client = _get_client()
-    msg = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1024,
-        messages=[{
-            "role": "user",
-            "content": f"Voici le contenu d'un document XML d'entreprise marocaine :\n\n{text}\n\n{_PROMPT}"
-        }]
-    )
-    return json.loads(msg.content[0].text.strip())
+    return llm.ask_json(f"Voici le contenu d'un document XML d'entreprise marocaine :\n\n{text}\n\n{_PROMPT}", kind="vision", effort=None)
 
 
 def _parse_xml_text(data: bytes) -> str:
